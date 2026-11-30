@@ -61,6 +61,7 @@ export function useVoice({ onTranscript, onCommand, onError } = {}) {
       }
       reportError(messages[event.error] || `Erro de fala: ${event.error}`)
       wantListening.current = false
+      recognitionRef.current = null
       setListening(false)
     }
 
