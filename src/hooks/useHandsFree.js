@@ -53,6 +53,7 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
   const [view, setView] = useState({
     level: 0,
     zone: 'content',
+    zoomRect: null,
     selectedIndex: 0,
     progress: 0,
     pointer: { x: 0.5, y: 0.5 },
@@ -94,7 +95,7 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
     current.zoomRect = null
     current.lastBlinkAt = 0
     current.yawSamples = []
-    publish({ level: 0, zone: 'content', progress: 0 })
+    publish({ level: 0, zone: 'content', zoomRect: null, progress: 0 })
     if (hadZoom) callbacks.current.onCancel?.()
   }, [publish])
 
@@ -299,6 +300,7 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         closed,
         level: current.level,
         zone: current.zone,
+        zoomRect: current.zoomRect,
         selectedIndex: current.selectedIndex,
         progress: Math.round(progress * 20) / 20,
         pointer: current.pointer,

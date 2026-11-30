@@ -318,8 +318,6 @@ export default function App() {
   }, [updateExpression])
 
   const [gridRect, setGridRect] = useState(null)
-  const pointerCol = Math.min(2, Math.floor(hands.pointer.x * 3))
-  const pointerRow = Math.min(1, Math.floor(hands.pointer.y * 2))
 
   useLayoutEffect(() => {
     const update = () => {
@@ -329,12 +327,17 @@ export default function App() {
         setGridRect(topBarRef.current?.getBoundingClientRect() ?? null)
         return
       }
-      if (hands.level === 1) {
+      // Usa o retângulo fixo escolhido na piscada (zoomRect), não a posição
+      // do cursor: o cursor se move dentro do zoom, então recalcular a caixa
+      // a partir dele a cada frame fazia o overlay inteiro "deslizar" junto
+      // com o movimento da cabeça em vez de ficar parado no quadrante certo.
+      if (hands.level === 1 && hands.zoomRect) {
+        const rect = hands.zoomRect
         setGridRect({
-          left: content.left + (pointerCol * content.width) / 3,
-          top: content.top + (pointerRow * content.height) / 2,
-          width: content.width / 3,
-          height: content.height / 2,
+          left: content.left + rect.x * content.width,
+          top: content.top + rect.y * content.height,
+          width: rect.w * content.width,
+          height: rect.h * content.height,
         })
         return
       }
@@ -343,7 +346,7 @@ export default function App() {
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [hands.level, hands.zone, pointerCol, pointerRow])
+  }, [hands.level, hands.zone, hands.zoomRect])
 
   const handleCopy = useCallback(async () => {
     try {
