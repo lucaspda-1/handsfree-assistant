@@ -1,0 +1,277 @@
+import { useCallback, useRef, useState } from 'react'
+import config from '../config/env'
+import { clamp01 } from '../utils/faceMath'
+import { useFaceTracking } from './useFaceTracking'
+
+const EMPTY_METRICS = {
+  ear: 0,
+  earLeft: 0,
+  earRight: 0,
+  yawDeg: 0,
+  pitchDeg: 0,
+  rollDeg: 0,
+  fps: 0,
+  poseSource: '-',
+  hasFace: false,
+  closed: false,
+}
+
+/**
+ * Máquina de estados da interação mãos-livres:
+ *  - nível 0: grade 3x2 sobre a área de trabalho
+ *  - nível 1: subgrade 3x2 dentro do quadrante escolhido
+ *  - zona "topbar": grade 3x1 sobre a barra superior (inclinação extrema)
+ *
+ * Piscada longa confirma; dupla piscada ou chacoalhão cancelam o zoom.
+ */
+export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
+  const callbacks = useRef({ onActivate, onCancel, onTopTab })
+  callbacks.current = { onActivate, onCancel, onTopTab }
+
+  const state = useRef({
+    pointer: { x: 0.5, y: 0.5 },
+    level: 0,
+    zone: 'content',
+    zoomRect: null,
+    selectedIndex: 0,
+    closedAt: 0,
+    closed: false,
+    lastBlinkAt: 0,
+    cooldownUntil: 0,
+    yawSamples: [],
+    shakeCooldownUntil: 0,
+    lastDisplayAt: 0,
+  })
+
+  const [view, setView] = useState({
+    level: 0,
+    zone: 'content',
+    selectedIndex: 0,
+    progress: 0,
+    pointer: { x: 0.5, y: 0.5 },
+    hasFace: false,
+    closed: false,
+    displayMetrics: EMPTY_METRICS,
+  })
+  const viewRef = useRef(view)
+
+  const publish = useCallback((patch) => {
+    const normalized = { ...patch }
+    if (normalized.pointer) {
+      normalized.pointer = {
+        x: Math.round(normalized.pointer.x * 100) / 100,
+        y: Math.round(normalized.pointer.y * 100) / 100,
+      }
+    }
+    const next = { ...viewRef.current, ...normalized }
+    const changed = Object.keys(normalized).some((key) => {
+      if (key === 'pointer') {
+        return (
+          next.pointer.x !== viewRef.current.pointer.x ||
+          next.pointer.y !== viewRef.current.pointer.y
+        )
+      }
+      return next[key] !== viewRef.current[key]
+    })
+    if (changed) {
+      viewRef.current = next
+      setView(next)
+    }
+  }, [])
+
+  const cancelZoom = useCallback(() => {
+    const current = state.current
+    const hadZoom = current.level === 1 || current.zone === 'topbar'
+    current.level = 0
+    current.zone = 'content'
+    current.zoomRect = null
+    current.lastBlinkAt = 0
+    current.yawSamples = []
+    publish({ level: 0, zone: 'content', progress: 0 })
+    if (hadZoom) callbacks.current.onCancel?.()
+  }, [publish])
+
+  const completeBlink = useCallback(
+    (now, index, col, row) => {
+      const current = state.current
+
+      // Dupla piscada rápida: cancela o zoom em vez de aplicar outro clique.
+      if (now - current.lastBlinkAt < config.DOUBLE_BLINK_MS) {
+        current.lastBlinkAt = 0
+        cancelZoom()
+        return
+      }
+      current.lastBlinkAt = now
+
+      if (current.zone === 'topbar') {
+        callbacks.current.onTopTab?.(index)
+        current.zone = 'content'
+        current.level = 0
+        current.zoomRect = null
+        return
+      }
+
+      if (current.level === 0) {
+        current.level = 1
+        current.zoomRect = {
+          x: col / 3,
+          y: row / 2,
+          w: 1 / 3,
+          h: 1 / 2,
+        }
+        current.pointer = {
+          x: current.zoomRect.x + current.zoomRect.w / 2,
+          y: current.zoomRect.y + current.zoomRect.h / 2,
+        }
+        return
+      }
+
+      const rect = current.zoomRect
+      if (rect) {
+        const localX = clamp01((current.pointer.x - rect.x) / rect.w)
+        const localY = clamp01((current.pointer.y - rect.y) / rect.h)
+        const subCol = Math.min(2, Math.floor(localX * 3))
+        const subRow = Math.min(1, Math.floor(localY * 2))
+        const point = {
+          x: rect.x + ((subCol + 0.5) / 3) * rect.w,
+          y: rect.y + ((subRow + 0.5) / 2) * rect.h,
+        }
+        callbacks.current.onActivate?.(point)
+      }
+      current.level = 0
+      current.zoomRect = null
+    },
+    [cancelZoom],
+  )
+
+  const handleFrame = useCallback(
+    (frame) => {
+      const current = state.current
+      const now = frame.timestamp || performance.now()
+
+      if (!frame.hasFace) {
+        current.closedAt = 0
+        current.closed = false
+        publish({ hasFace: false, closed: false, progress: 0 })
+        return
+      }
+
+      const { yaw, pitch, ear } = frame
+      const deadzone = config.HEAD_DEADZONE
+
+      if (current.level === 0) {
+        const topbarPitch = Math.abs(config.TOPBAR_HEAD_PITCH)
+        const upward = Math.sign(config.TOPBAR_HEAD_PITCH || 1) * pitch
+        if (upward > topbarPitch) {
+          current.zone = 'topbar'
+        } else if (current.zone === 'topbar' && upward < topbarPitch * 0.7) {
+          current.zone = 'content'
+        }
+      }
+
+      if (Math.abs(yaw) > deadzone || Math.abs(pitch) > deadzone) {
+        const gain = current.level === 1 ? 0.34 : 1
+        let x = clamp01(0.5 + yaw * config.HEAD_SENSITIVITY_X * gain)
+        let y =
+          current.zone === 'topbar'
+            ? 0.5
+            : clamp01(0.5 - pitch * config.HEAD_SENSITIVITY_Y * gain)
+        if (current.level === 1 && current.zoomRect) {
+          const rect = current.zoomRect
+          x = clamp01(rect.x + x * rect.w)
+          y = clamp01(rect.y + y * rect.h)
+        }
+        current.pointer = { x, y }
+      }
+
+      const col = Math.min(2, Math.floor(current.pointer.x * 3))
+      const row =
+        current.zone === 'topbar'
+          ? 0
+          : Math.min(1, Math.floor(current.pointer.y * 2))
+      const index = row * 3 + col
+
+      // Chacoalhão: duas inversões rápidas de yaw cancelam o zoom.
+      if (Math.abs(yaw) > 0.25) {
+        const samples = current.yawSamples
+        const last = samples[samples.length - 1]
+        if (!last || now - last.t > 40) samples.push({ value: yaw, t: now })
+        while (samples.length && now - samples[0].t > 900) samples.shift()
+        let flips = 0
+        for (let i = 1; i < samples.length; i += 1) {
+          const before = samples[i - 1]
+          const after = samples[i]
+          const delta = after.t - before.t
+          if (before.value * after.value < 0 && delta > 50 && delta < 450) {
+            flips += 1
+          }
+        }
+        if (
+          flips >= 2 &&
+          now > current.shakeCooldownUntil &&
+          current.level === 1
+        ) {
+          current.shakeCooldownUntil = now + 1500
+          cancelZoom()
+        }
+      }
+
+      const closed = ear < config.BLINK_EAR_THRESHOLD
+      let progress = 0
+      if (closed) {
+        if (!current.closedAt) current.closedAt = now
+        progress = clamp01(
+          (now - current.closedAt) / config.BLINK_HOLD_DURATION_MS,
+        )
+        if (progress >= 1 && now >= current.cooldownUntil) {
+          completeBlink(now, index, col, row)
+          current.closedAt = 0
+          progress = 0
+          current.cooldownUntil = now + 180
+        }
+      } else {
+        if (current.closedAt) current.cooldownUntil = now + 120
+        current.closedAt = 0
+      }
+      current.closed = closed
+
+      if (now - current.lastDisplayAt > 120) {
+        current.lastDisplayAt = now
+        publish({
+          displayMetrics: {
+            ear,
+            earLeft: frame.earLeft,
+            earRight: frame.earRight,
+            yawDeg: frame.yawDeg,
+            pitchDeg: frame.pitchDeg,
+            rollDeg: frame.rollDeg,
+            fps: frame.fps,
+            poseSource: frame.poseSource,
+            hasFace: true,
+            closed,
+          },
+        })
+      }
+
+      current.selectedIndex = col + row * 3
+      publish({
+        hasFace: true,
+        closed,
+        level: current.level,
+        zone: current.zone,
+        selectedIndex: current.selectedIndex,
+        progress: Math.round(progress * 20) / 20,
+        pointer: current.pointer,
+      })
+    },
+    [cancelZoom, completeBlink, publish],
+  )
+
+  const tracking = useFaceTracking(handleFrame)
+
+  return {
+    ...tracking,
+    ...view,
+    cancelZoom,
+  }
+}

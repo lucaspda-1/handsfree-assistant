@@ -1,0 +1,141 @@
+# Assistente Hands-Free (React + MediaPipe)
+
+Protótipo funcional de navegador/assistente controlado por **cabeça + piscadas + voz**, feito para acessibilidade. Toda a interação acontece dentro de uma única janela: navegador simulado, bloco de notas e calculadora. Não há iframes de sites externos (evita `X-Frame-Options`).
+
+## Rodar localmente
+
+Requisitos: **Node 20+**, Chrome/Edge, câmera e microfone.
+
+```bash
+git clone https://github.com/lucaspda-1/handsfree-assistant.git
+cd handsfree-assistant
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Abra **http://localhost:5173** no Chrome ou Edge e permita o uso da câmera e do microfone. Para usar o Handy, veja a seção abaixo antes de testar a voz.
+
+- Build de produção: `npm run build`
+- Pré-visualização: `npm run preview`
+
+O modelo do MediaPipe e o WASM são baixados da CDN na primeira execução (é preciso internet uma vez). Para uso offline:
+
+```bash
+mkdir -p public/wasm public/models
+cp -r node_modules/@mediapipe/tasks-vision/wasm/* public/wasm/
+curl -L -o public/models/face_landmarker.task \
+  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+```
+
+E descomente no `.env`:
+
+```env
+MEDIAPIPE_WASM_URL=/wasm
+FACE_LANDMARKER_MODEL_URL=/models/face_landmarker.task
+```
+
+## Como interagir
+
+| Ação | Efeito |
+| --- | --- |
+| Mover a cabeça (yaw/pitch) | Move o destaque entre os 6 quadrantes (3x2) |
+| Piscar e manter fechado por `BLINK_HOLD_DURATION_MS` | Amplia o quadrante em 6 subquadrantes (nível 2) |
+| Piscar novamente no subquadrante | Clica no elemento sob ele e volta à grade principal |
+| Chacoalhar a cabeça (duas inversões rápidas de yaw) | Cancela o zoom |
+| Duas piscadas completas em sequência rápida | Cancela o zoom (aguarde ~1 s após ampliar para clicar) |
+| Inclinar a cabeça para cima | Ativa a grade 3x1 sobre a barra superior (abas e microfone) |
+| Falar / clicar em um campo de texto | Inicia o ditado no campo focado |
+
+### Comandos de voz reservados
+
+`rolar para baixo`, `rolar para cima`, `voltar`, `apagar` (última palavra), `confirmar`/`enter`, `cancelar`, `abrir navegador`, `abrir bloco de notas`, `abrir calculadora`, `microfone`, `barra superior`.
+
+Na calculadora, expressões em português são entendidas: **“vinte e cinco vezes quatro”** → `25 * 4` → `100`.
+
+## Configuração (`.env`)
+
+Todas as variáveis podem ser escritas com ou sem o prefixo `VITE_` (ex.: `VITE_HEAD_SENSITIVITY_X`). O `vite.config.js` lê o `.env` e injeta os valores no app; edições exigem reiniciar o servidor.
+
+| Variável | Padrão | Função |
+| --- | --- | --- |
+| `HEAD_SENSITIVITY_X` / `HEAD_SENSITIVITY_Y` | `1.5` | Ganho do cursor pela cabeça (negativo inverte o eixo) |
+| `HEAD_DEADZONE` | `0.08` | Zona morta em radianos no centro |
+| `BLINK_EAR_THRESHOLD` | `0.22` | EAR abaixo disso = olho fechado |
+| `BLINK_HOLD_DURATION_MS` | `500` | Tempo de fechamento para confirmar |
+| `DOUBLE_BLINK_MS` | `900` | Janela para dupla piscada de cancelamento |
+| `TOPBAR_HEAD_PITCH` | `0.42` | Inclinação para cima que ativa a barra superior |
+| `VOICE_ENGINE` | `WEB_SPEECH` | `WEB_SPEECH` ou `HANDY_SHORTCUT` |
+| `HANDY_TRIGGER_HOTKEY` | `ctrl+alt+h` | Atalho do Handy |
+| `HANDY_BRIDGE_URL` | `http://127.0.0.1:8765/trigger` | Bridge local que pressiona o atalho no SO |
+| `DEFAULT_HOME_URL` | `https://www.wikipedia.org` | Página inicial simulada |
+| `SPEECH_LANG` | `pt-BR` | Idioma do reconhecimento |
+
+### Usando o Handy (voz externa)
+
+O navegador não consegue disparar atalhos globais do sistema por segurança. Por isso, no modo `HANDY_SHORTCUT`, o app envia o atalho configurado a um bridge local opcional. Em 3 passos:
+
+1. Troque no `.env`: `VOICE_ENGINE=HANDY_SHORTCUT` (mantenha `HANDY_TRIGGER_HOTKEY=ctrl+alt+h`) e reinicie o `npm run dev`.
+2. Instale e deixe o bridge rodando em outro terminal (comandos abaixo).
+3. Configure o mesmo atalho `ctrl+alt+h` no app Handy.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r bridge/requirements.txt
+.venv/bin/python bridge/handy_bridge.py
+```
+
+(Use um venv porque o `pip` do sistema pode bloquear instalações com PEP 668.)
+
+Configure o mesmo atalho (`ctrl+alt+h`) no Handy. O Handy digitará no campo focado; o app intercepta comandos e expressões matemáticas digitadas. Sem o bridge, o app ainda dispara um evento de teclado sintético dentro da página, mas ele **não** alcança apps externos.
+
+## Painel de calibração
+
+Canto inferior direito: mini-câmera com landmarks, EAR de cada olho, yaw/pitch/roll em graus, FPS e origem da pose (matriz 4x4 do MediaPipe, com fallback geométrico). Dicas:
+
+- Olhos abertos costumam dar EAR entre `0.25` e `0.35`; fechados, perto de `0`. Ajuste `BLINK_EAR_THRESHOLD` conforme seu rosto.
+- Se o destaque andar ao contrário, use valores negativos em `HEAD_SENSITIVITY_X`/`HEAD_SENSITIVITY_Y`. Se a barra superior ativar ao inclinar para baixo, defina `TOPBAR_HEAD_PITCH` negativo.
+- Se o destaque tremer, aumente `HEAD_DEADZONE` ou reduza a sensibilidade.
+
+## Estrutura
+
+```
+handsfree-assistant/
+├── .env.example
+├── .gitignore
+├── README.md
+├── index.html
+├── package.json
+├── vite.config.js
+├── bridge/
+│   ├── handy_bridge.py
+│   └── requirements.txt
+└── src/
+    ├── main.jsx
+    ├── App.jsx
+    ├── styles.css
+    ├── config/env.js
+    ├── data/pages.js
+    ├── hooks/
+    │   ├── useFaceTracking.js   # webcam + FaceLandmarker
+    │   ├── useHandsFree.js      # grade, piscada, zoom, chacoalhão
+    │   └── useVoice.js          # Web Speech / Handy
+    ├── utils/
+    │   ├── faceMath.js          # EAR e pose
+    │   ├── math.js              # parser de expressões (sem eval)
+    │   └── speech.js            # comandos e números em português
+    └── components/
+        ├── GridOverlay.jsx
+        ├── CalibrationPanel.jsx
+        ├── TopBar.jsx
+        ├── BrowserPanel.jsx
+        ├── NotepadPanel.jsx
+        ├── CalculatorPanel.jsx
+        └── StatusBar.jsx
+```
+
+## Limitações conhecidas
+
+- Páginas do "navegador" são locais e temáticas; sites reais abrem em nova aba.
+- `SpeechRecognition` depende do serviço de fala do navegador (Chrome/Edge) e, no modo contínuo, pode pedir permissão novamente após períodos longos.
+- O controle por piscada usa o EAR médio dos dois olhos; iluminação extrema pode exigir recalibração do limiar.
