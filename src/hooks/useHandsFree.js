@@ -20,7 +20,7 @@ const EMPTY_METRICS = {
  * Máquina de estados da interação mãos-livres:
  *  - nível 0: grade 3x2 sobre a área de trabalho
  *  - nível 1: subgrade 3x2 dentro do quadrante escolhido
- *  - zona "topbar": grade 4x1 sobre a barra superior (3 abas + botão Falar)
+ *  - zona "topbar": grade 3x1 sobre a barra superior (abas)
  *
  * Piscada longa confirma; dupla piscada ou chacoalhão cancelam o zoom.
  */
@@ -184,13 +184,12 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         current.pointer = { x, y }
       }
 
-      const columns = current.zone === 'topbar' ? 4 : 3
-      const col = Math.min(columns - 1, Math.floor(current.pointer.x * columns))
+      const col = Math.min(2, Math.floor(current.pointer.x * 3))
       const row =
         current.zone === 'topbar'
           ? 0
           : Math.min(1, Math.floor(current.pointer.y * 2))
-      const index = current.zone === 'topbar' ? col : row * 3 + col
+      const index = row * 3 + col
 
       // Chacoalhão: duas inversões rápidas de yaw cancelam o zoom.
       if (Math.abs(yaw) > 0.25) {
@@ -254,7 +253,7 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         })
       }
 
-      current.selectedIndex = current.zone === 'topbar' ? col : col + row * 3
+      current.selectedIndex = col + row * 3
       publish({
         hasFace: true,
         closed,

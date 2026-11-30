@@ -1,6 +1,6 @@
 /** Editor de texto com ditado em tempo real e cópia rápida. */
 
-export default function NotepadPanel({ text, onTextChange, onCopy, onClear, onMic, listening }) {
+export default function NotepadPanel({ text, onTextChange, onCopy, onClear, onMic, listening, showMic }) {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
 
   return (
@@ -8,12 +8,14 @@ export default function NotepadPanel({ text, onTextChange, onCopy, onClear, onMi
       <div className="panel__toolbar">
         <div>
           <h1>Bloco de notas</h1>
-          <p>Clique no campo (ou use a grade) e fale para ditar.</p>
+          <p>Ao entrar, o campo é focado e o ditado inicia.</p>
         </div>
         <div className="panel__toolbar-actions">
-          <button className="button button--primary" onClick={onMic}>
-            {listening ? 'Parar ditado' : 'Ditar por voz'}
-          </button>
+          {showMic && (
+            <button className="button button--primary" onClick={onMic}>
+              {listening ? 'Parar ditado' : 'Ditar por voz'}
+            </button>
+          )}
           <button className="button button--ghost" onClick={onCopy} disabled={!text}>
             Copiar
           </button>

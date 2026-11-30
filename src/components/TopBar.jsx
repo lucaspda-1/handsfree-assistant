@@ -11,6 +11,7 @@ export default function TopBar({
   onTab,
   micActive,
   onMic,
+  showMic,
   trackingStatus,
   onTogglePanel,
   panelVisible,
@@ -40,15 +41,16 @@ export default function TopBar({
       </nav>
 
       <div className="topbar__actions">
-        <button
-          className={`mic-button ${micActive ? 'mic-button--active' : ''}`}
-          onClick={onMic}
-          title={`${micActive ? 'Parar escuta' : 'Iniciar ditado'} (opção 4 da barra superior)`}
-        >
-          <span className="mic-button__index">4</span>
-          <span aria-hidden="true" className="mic-button__dot" />
-          <span>{micActive ? 'Ouvindo' : 'Falar'}</span>
-        </button>
+        {showMic && (
+          <button
+            className={`mic-button ${micActive ? 'mic-button--active' : ''}`}
+            onClick={onMic}
+            title={micActive ? 'Parar escuta' : 'Iniciar ditado'}
+          >
+            <span aria-hidden="true" className="mic-button__dot" />
+            <span>{micActive ? 'Ouvindo' : 'Falar'}</span>
+          </button>
+        )}
         <button
           className={`icon-button ${panelVisible ? 'icon-button--active' : ''}`}
           onClick={onTogglePanel}

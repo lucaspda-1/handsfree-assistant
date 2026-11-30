@@ -16,6 +16,7 @@ export default function CalculatorPanel({
   onBackspace,
   onMic,
   listening,
+  showMic,
 }) {
   const handleKey = (key) => {
     if (key === 'C') return onClear()
@@ -31,9 +32,11 @@ export default function CalculatorPanel({
           <h1>Calculadora</h1>
           <p>Exemplo por voz: “vinte e cinco vezes quatro”.</p>
         </div>
-        <button className="button button--primary" onClick={onMic}>
-          {listening ? 'Parar ditado' : 'Falar conta'}
-        </button>
+        {showMic && (
+          <button className="button button--primary" onClick={onMic}>
+            {listening ? 'Parar ditado' : 'Falar conta'}
+          </button>
+        )}
       </div>
 
       <div className="calculator">

@@ -14,6 +14,11 @@ import StatusBar from './components/StatusBar'
 import TopBar from './components/TopBar'
 
 const TAB_IDS = ['browser', 'notes', 'calc']
+const TAB_FIELDS = {
+  browser: 'address-input',
+  notes: 'notes-input',
+  calc: 'calc-input',
+}
 const OPERATORS = { '×': '*', '÷': '/', '−': '-' }
 
 function setNativeValue(field, value) {
@@ -49,8 +54,21 @@ export default function App() {
   const historyIndexRef = useRef(0)
   const toastTimer = useRef(0)
   const executeCommandRef = useRef(() => {})
+  const handsRef = useRef(null)
+  const voiceRef = useRef(null)
 
   historyRef.current = history
+
+  const activateTab = useCallback((tabId) => {
+    setActiveTab(tabId)
+    window.setTimeout(() => {
+      const field = document.getElementById(TAB_FIELDS[tabId])
+      if (!field) return
+      const alreadyFocused = document.activeElement === field
+      field.focus()
+      if (alreadyFocused && !voiceRef.current?.listening) voiceRef.current?.start()
+    }, 0)
+  }, [])
 
   const page = history[historyIndex] ?? HOME_PAGE
 
@@ -164,11 +182,13 @@ export default function App() {
           showToast('Zoom cancelado.')
           break
         case 'TAB_BROWSER':
+          activateTab('browser')
+          break
         case 'TAB_NOTES':
+          activateTab('notes')
+          break
         case 'TAB_CALC':
-          setActiveTab(
-            { TAB_BROWSER: 'browser', TAB_NOTES: 'notes', TAB_CALC: 'calc' }[type],
-          )
+          activateTab('calc')
           break
         case 'MIC_TOGGLE':
           voiceRef.current?.toggle?.()
@@ -184,12 +204,9 @@ export default function App() {
           break
       }
     },
-    [evaluate, expression, goBack, pushPage, showToast, updateExpression],
+    [activateTab, evaluate, expression, goBack, pushPage, showToast, updateExpression],
   )
   executeCommandRef.current = executeCommand
-
-  const handsRef = useRef(null)
-  const voiceRef = useRef(null)
 
   const prepareDictation = useCallback((field) => {
     focusedFieldRef.current = field
@@ -255,10 +272,7 @@ export default function App() {
       target.click?.()
     },
     onCancel: () => showToast('Zoom cancelado.'),
-    onTopTab: (index) => {
-      if (index === 3) voiceRef.current?.toggle?.()
-      else setActiveTab(TAB_IDS[index] ?? 'browser')
-    },
+    onTopTab: (index) => activateTab(TAB_IDS[index] ?? 'browser'),
   })
   handsRef.current = hands
 
@@ -357,6 +371,7 @@ export default function App() {
           }}
           onMic={voice.toggle}
           listening={voice.listening}
+          showMic={config.VOICE_ENGINE === 'WEB_SPEECH'}
         />
       )
     }
@@ -374,6 +389,7 @@ export default function App() {
           onBackspace={() => updateExpression(expression.slice(0, -1))}
           onMic={voice.toggle}
           listening={voice.listening}
+          showMic={config.VOICE_ENGINE === 'WEB_SPEECH'}
         />
       )
     }
@@ -408,9 +424,10 @@ export default function App() {
     <div className="app">
       <TopBar
         activeTab={activeTab}
-        onTab={setActiveTab}
+        onTab={activateTab}
         micActive={voice.listening}
         onMic={voice.toggle}
+        showMic={config.VOICE_ENGINE === 'WEB_SPEECH'}
         trackingStatus={hands.status}
         onTogglePanel={() => setPanelVisible((value) => !value)}
         panelVisible={panelVisible}

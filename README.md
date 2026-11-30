@@ -44,9 +44,19 @@ FACE_LANDMARKER_MODEL_URL=/models/face_landmarker.task
 | Piscar novamente no subquadrante | Clica no elemento sob ele e volta à grade principal |
 | Chacoalhar a cabeça (duas inversões rápidas de yaw) | Cancela o zoom |
 | Duas piscadas completas em sequência rápida | Cancela o zoom (aguarde ~1 s após ampliar para clicar) |
-| Inclinar a cabeça para cima | Ativa a grade 4x1 sobre a barra superior |
-| Piscar na opção 4 do topo | Liga/desliga o microfone (**Falar**) sem usar as mãos |
-| Focar um campo de texto pela grade | Inicia o ditado no campo focado automaticamente |
+| Inclinar a cabeça para cima | Ativa a grade 3x1 sobre a barra superior |
+| Piscar em Navegador / Bloco de notas / Calculadora | Abre o módulo, foca o campo principal e **dispara o Handy automaticamente** |
+| Falar | O Handy digita no campo focado; `confirmar`/`enter` envia |
+| Focar outro campo pela grade | Também reinicia o ditado naquele campo |
+
+### Fluxo hands-free recomendado
+
+1. Incline a cabeça para cima e pisque em **Bloco de notas** (ou em **Calculadora** / **Navegador**).
+2. O campo principal já recebe o foco e o app dispara o atalho do Handy pelo bridge (`POST http://127.0.0.1:8765/trigger`).
+3. Fale o texto da nota, a conta ou o endereço; use `confirmar`, `voltar`, `apagar` etc. para comandos.
+4. Para mudar de módulo, incline a cabeça e pisque na aba desejada: o foco e o ditado são renovados automaticamente.
+
+No modo `HANDY_SHORTCUT` não há mais botão **Falar** — o botão só aparece com `VOICE_ENGINE=WEB_SPEECH`, como reserva para o navegador pedir permissão do microfone.
 
 ### Comandos de voz reservados
 
@@ -80,7 +90,7 @@ O navegador não consegue disparar atalhos globais do sistema por segurança. Po
 2. Instale e deixe o bridge rodando em outro terminal (comandos abaixo).
 3. Configure o mesmo atalho `ctrl+alt+h` no app Handy.
 
-A opção 4 da barra superior (inclinar a cabeça para cima + piscar) aciona o mesmo botão **Falar**, sem mouse, tanto no modo Web Speech quanto no Handy.
+Ao escolher um módulo pela grade da cabeça, o campo principal é focado e o atalho é disparado sem mouse. O Handy continuará digitando nesse campo até você trocar de módulo ou usar um comando reservado.
 
 ```bash
 python3 -m venv .venv
@@ -90,7 +100,7 @@ python3 -m venv .venv
 
 (Use um venv porque o `pip` do sistema pode bloquear instalações com PEP 668.)
 
-Configure o mesmo atalho (`ctrl+alt+h`) no Handy. O Handy digitará no campo focado; o app intercepta comandos e expressões matemáticas digitadas. Sem o bridge, o app ainda dispara um evento de teclado sintético dentro da página, mas ele **não** alcança apps externos.
+O Handy digitará no campo focado; o app intercepta comandos e expressões matemáticas digitadas. Sem o bridge, o app ainda dispara um evento de teclado sintético dentro da página, mas ele **não** alcança apps externos.
 
 ## Painel de calibração
 
