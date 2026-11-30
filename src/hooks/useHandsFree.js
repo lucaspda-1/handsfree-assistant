@@ -196,11 +196,25 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         current.pointer = { x, y }
       }
 
-      const col = Math.min(2, Math.floor(current.pointer.x * 3))
-      const row =
-        current.zone === 'topbar'
-          ? 0
-          : Math.min(1, Math.floor(current.pointer.y * 2))
+      // Dentro do zoom (nível 1), o cursor fica restrito a 1/3 x 1/2 da
+      // tela (o zoomRect), então col/row precisam ser calculados em relação
+      // a esse retângulo, não em relação à tela inteira — senão o resultado
+      // quase nunca muda e o destaque fica preso na mesma subcélula.
+      let col
+      let row
+      if (current.level === 1 && current.zoomRect) {
+        const rect = current.zoomRect
+        const localX = clamp01((current.pointer.x - rect.x) / rect.w)
+        const localY = clamp01((current.pointer.y - rect.y) / rect.h)
+        col = Math.min(2, Math.floor(localX * 3))
+        row = Math.min(1, Math.floor(localY * 2))
+      } else {
+        col = Math.min(2, Math.floor(current.pointer.x * 3))
+        row =
+          current.zone === 'topbar'
+            ? 0
+            : Math.min(1, Math.floor(current.pointer.y * 2))
+      }
       const index = row * 3 + col
 
       // Chacoalhão: duas inversões rápidas de yaw cancelam o zoom.
