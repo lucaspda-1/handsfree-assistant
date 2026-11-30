@@ -261,8 +261,20 @@ export default function App() {
     onActivate: (point) => {
       const rect = contentRef.current?.getBoundingClientRect()
       if (!rect) return
-      const x = rect.left + point.x * rect.width
-      const y = rect.top + point.y * rect.height
+      // point vem em fração da página original (0-1). Quando o quadrante
+      // está ampliado visualmente (zoomStyle), o elemento já não está mais
+      // nessa posição original na tela — precisa reprojetar o ponto pra
+      // onde o CSS transform realmente o desenhou, senão o clique mira no
+      // lugar errado.
+      let fx = point.x
+      let fy = point.y
+      if (hands.level === 1 && hands.zoomRect) {
+        const { x: zx, y: zy, w: zw, h: zh } = hands.zoomRect
+        fx = (point.x - zx) / zw
+        fy = (point.y - zy) / zh
+      }
+      const x = rect.left + fx * rect.width
+      const y = rect.top + fy * rect.height
       const element = document.elementFromPoint(x, y)
       const target = element?.closest(
         'button, a, input, textarea, [contenteditable="true"], [role="button"]',
@@ -327,26 +339,16 @@ export default function App() {
         setGridRect(topBarRef.current?.getBoundingClientRect() ?? null)
         return
       }
-      // Usa o retângulo fixo escolhido na piscada (zoomRect), não a posição
-      // do cursor: o cursor se move dentro do zoom, então recalcular a caixa
-      // a partir dele a cada frame fazia o overlay inteiro "deslizar" junto
-      // com o movimento da cabeça em vez de ficar parado no quadrante certo.
-      if (hands.level === 1 && hands.zoomRect) {
-        const rect = hands.zoomRect
-        setGridRect({
-          left: content.left + rect.x * content.width,
-          top: content.top + rect.y * content.height,
-          width: rect.w * content.width,
-          height: rect.h * content.height,
-        })
-        return
-      }
+      // O conteúdo do quadrante escolhido é ampliado visualmente (CSS
+      // transform, veja zoomStyle) até preencher toda a área de trabalho —
+      // então o overlay dos 6 subquadrantes também cobre a área inteira,
+      // igual ao nível 1, em vez de ficar restrito à caixa pequena original.
       setGridRect(content)
     }
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [hands.level, hands.zone, hands.zoomRect])
+  }, [hands.zone])
 
   const handleCopy = useCallback(async () => {
     try {
@@ -423,6 +425,26 @@ export default function App() {
     voice.toggle,
   ])
 
+  // Zoom visual: amplia o conteúdo do quadrante escolhido pra preencher a
+  // área de trabalho, usando a mesma proporção da grade (3 colunas x 2
+  // linhas). transform-origin fica no canto 0,0 pra simplificar a conta:
+  // translate(-rect.x*escalaX*100%, -rect.y*escalaY*100%) empurra o
+  // quadrante escolhido pra posição 0,0 antes de ampliar, preenchendo todo
+  // o espaço antes ocupado pela tela inteira.
+  const zoomStyle = useMemo(() => {
+    if (hands.level !== 1 || !hands.zoomRect) {
+      return { transform: 'none', transformOrigin: '0 0' }
+    }
+    const scaleX = 1 / hands.zoomRect.w
+    const scaleY = 1 / hands.zoomRect.h
+    const translateX = -hands.zoomRect.x * scaleX * 100
+    const translateY = -hands.zoomRect.y * scaleY * 100
+    return {
+      transform: `translate(${translateX}%, ${translateY}%) scale(${scaleX}, ${scaleY})`,
+      transformOrigin: '0 0',
+    }
+  }, [hands.level, hands.zoomRect])
+
   return (
     <div className="app">
       <TopBar
@@ -436,11 +458,16 @@ export default function App() {
         panelVisible={panelVisible}
       />
 
-      <main className="workspace" ref={(node) => {
-        contentRef.current = node
-        scrollRef.current = node
-      }}>
-        {currentPanel}
+      <main
+        className={`workspace ${hands.level === 1 ? 'workspace--zoomed' : ''}`}
+        ref={(node) => {
+          contentRef.current = node
+          scrollRef.current = node
+        }}
+      >
+        <div className="workspace__zoom-wrap" style={zoomStyle}>
+          {currentPanel}
+        </div>
       </main>
 
       <StatusBar

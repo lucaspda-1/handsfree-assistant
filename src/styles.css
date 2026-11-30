@@ -139,6 +139,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   scroll-behavior: smooth;
 }
 
+/* Durante o zoom (nível 2), trava a rolagem e esconde o excesso do
+   conteúdo ampliado além do quadrante escolhido. */
+.workspace--zoomed {
+  overflow: hidden;
+}
+
+.workspace__zoom-wrap {
+  transition: transform 220ms ease;
+  will-change: transform;
+}
+
 .panel { max-width: 1060px; margin: 0 auto; }
 
 .panel__toolbar {
