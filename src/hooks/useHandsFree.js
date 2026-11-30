@@ -177,12 +177,16 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
       }
 
       if (Math.abs(yaw) > deadzone || Math.abs(pitch) > deadzone) {
-        const gain = current.level === 1 ? 0.34 : 1
-        let x = clamp01(0.5 + yaw * config.HEAD_SENSITIVITY_X * gain)
+        // A compressão pelo tamanho do retângulo (rect.w/rect.h, abaixo) já
+        // dá a precisão fina esperada do zoom: a mesma amplitude de
+        // movimento da cabeça usada no nível 1 cobre o subquadrante inteiro,
+        // que é visualmente menor. Um ganho extra aqui dobraria a redução de
+        // sensibilidade e travaria o cursor dentro do zoom.
+        let x = clamp01(0.5 + yaw * config.HEAD_SENSITIVITY_X)
         let y =
           current.zone === 'topbar'
             ? 0.5
-            : clamp01(0.5 - pitch * config.HEAD_SENSITIVITY_Y * gain)
+            : clamp01(0.5 - pitch * config.HEAD_SENSITIVITY_Y)
         if (current.level === 1 && current.zoomRect) {
           const rect = current.zoomRect
           x = clamp01(rect.x + x * rect.w)
