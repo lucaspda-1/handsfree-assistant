@@ -9,6 +9,10 @@ const EMPTY_METRICS = {
   earRight: 0,
   earBaseline: 0,
   earThreshold: 0,
+  blinkScore: null,
+  blinkScoreLeft: null,
+  blinkScoreRight: null,
+  usingBlinkScore: false,
   yawDeg: 0,
   pitchDeg: 0,
   rollDeg: 0,
@@ -159,7 +163,7 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         return
       }
 
-      const { yaw, pitch, ear } = frame
+      const { yaw, pitch, ear, blinkScore } = frame
       const deadzone = config.HEAD_DEADZONE
 
       if (current.level === 0) {
@@ -228,7 +232,17 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
       if (current.earBaseline == null) current.earBaseline = ear
       const adaptiveThreshold =
         current.earBaseline * (1 - config.BLINK_EAR_DROP_RATIO)
-      const closed = ear < adaptiveThreshold || ear < config.BLINK_EAR_THRESHOLD
+      const earClosed = ear < adaptiveThreshold || ear < config.BLINK_EAR_THRESHOLD
+
+      // Sinal principal quando disponível: o classificador de piscada do
+      // próprio MediaPipe (blendshapes eyeBlinkLeft/eyeBlinkRight), treinado
+      // na aparência ao redor do olho, não só na posição dos pontos. É mais
+      // robusto que o EAR geométrico para formatos de olho onde a pálpebra
+      // fechada não desloca os landmarks o suficiente para abaixar o EAR.
+      const hasBlinkScore = Number.isFinite(blinkScore)
+      const closed = hasBlinkScore
+        ? blinkScore > config.BLINK_SCORE_THRESHOLD
+        : earClosed
 
       let progress = 0
       if (closed) {
@@ -260,6 +274,10 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
             earRight: frame.earRight,
             earBaseline: current.earBaseline,
             earThreshold: Math.max(adaptiveThreshold, config.BLINK_EAR_THRESHOLD),
+            blinkScore: hasBlinkScore ? blinkScore : null,
+            blinkScoreLeft: frame.blinkScoreLeft,
+            blinkScoreRight: frame.blinkScoreRight,
+            usingBlinkScore: hasBlinkScore,
             yawDeg: frame.yawDeg,
             pitchDeg: frame.pitchDeg,
             rollDeg: frame.rollDeg,

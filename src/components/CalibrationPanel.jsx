@@ -148,6 +148,17 @@ export default function CalibrationPanel({
         <div className="calibration__row calibration__muted">
           <span>baseline (olho aberto) {fmt(metrics.earBaseline, 3)}</span>
         </div>
+        <div className="calibration__row">
+          <span>Score de piscada (MediaPipe)</span>
+          <strong className={metrics.closed ? 'danger-text' : ''}>
+            {metrics.usingBlinkScore ? fmt(metrics.blinkScore, 2) : 'indisponível'}
+          </strong>
+          <span className="calibration__muted">
+            {metrics.usingBlinkScore
+              ? `limiar ${fmt(config.BLINK_SCORE_THRESHOLD, 2)}`
+              : 'usando EAR'}
+          </span>
+        </div>
       </div>
 
       <div className="calibration__angles">

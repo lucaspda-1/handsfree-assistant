@@ -50,6 +50,23 @@ export function poseFromLandmarks(landmarks) {
   }
 }
 
+/**
+ * Score de piscada do classificador treinado do MediaPipe (blendshapes
+ * eyeBlinkLeft/eyeBlinkRight, 0 = aberto, 1 = fechado). Ao contrário do EAR
+ * geométrico, é baseado em aparência (textura ao redor do olho) e não só na
+ * posição dos pontos — funciona melhor para olhos cujo contorno não muda o
+ * suficiente para gerar uma queda de EAR confiável.
+ */
+export function blinkScoreFromBlendshapes(blendshapes) {
+  const categories = blendshapes?.categories
+  if (!categories?.length) return null
+  const scoreOf = (name) =>
+    categories.find((category) => category.categoryName === name)?.score ?? 0
+  const left = scoreOf('eyeBlinkLeft')
+  const right = scoreOf('eyeBlinkRight')
+  return { left, right, score: Math.max(left, right) }
+}
+
 export function computeFaceMetrics(result) {
   const landmarks = result?.faceLandmarks?.[0]
   if (!landmarks?.length) return null
@@ -59,12 +76,16 @@ export function computeFaceMetrics(result) {
   const pose =
     poseFromMatrix(result.facialTransformationMatrixes?.[0]) ??
     poseFromLandmarks(landmarks)
+  const blink = blinkScoreFromBlendshapes(result?.faceBlendshapes?.[0])
 
   return {
     landmarks,
     earLeft,
     earRight,
     ear: (earLeft + earRight) / 2,
+    blinkScoreLeft: blink?.left ?? null,
+    blinkScoreRight: blink?.right ?? null,
+    blinkScore: blink?.score ?? null,
     yaw: pose.yaw,
     pitch: pose.pitch,
     roll: pose.roll,

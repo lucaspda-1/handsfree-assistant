@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
     HEAD_DEADZONE: number('HEAD_DEADZONE', 0.08),
     BLINK_EAR_THRESHOLD: number('BLINK_EAR_THRESHOLD', 0.22),
     BLINK_EAR_DROP_RATIO: number('BLINK_EAR_DROP_RATIO', 0.15),
+    BLINK_SCORE_THRESHOLD: number('BLINK_SCORE_THRESHOLD', 0.5),
     BLINK_HOLD_DURATION_MS: number('BLINK_HOLD_DURATION_MS', 500),
     VOICE_ENGINE: String(read('VOICE_ENGINE', 'WEB_SPEECH')).toUpperCase(),
     HANDY_TRIGGER_HOTKEY: String(read('HANDY_TRIGGER_HOTKEY', 'ctrl+alt+h')),
