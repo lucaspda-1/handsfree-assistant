@@ -20,6 +20,9 @@ const TAB_FIELDS = {
   calc: 'calc-input',
 }
 const OPERATORS = { '×': '*', '÷': '/', '−': '-' }
+const CLICKABLE_SELECTOR =
+  'button, a, input, textarea, [contenteditable="true"], [role="button"]'
+const MAX_ZOOM_TARGETS = 6
 
 function setNativeValue(field, value) {
   const prototype =
@@ -43,6 +46,7 @@ export default function App() {
   const [panelVisible, setPanelVisible] = useState(true)
   const [toast, setToast] = useState('')
   const [voiceError, setVoiceError] = useState('')
+  const [zoomTargets, setZoomTargets] = useState([])
 
   const topBarRef = useRef(null)
   const contentRef = useRef(null)
@@ -56,6 +60,8 @@ export default function App() {
   const executeCommandRef = useRef(() => {})
   const handsRef = useRef(null)
   const voiceRef = useRef(null)
+  const zoomTargetsRef = useRef([])
+  zoomTargetsRef.current = zoomTargets
 
   historyRef.current = history
 
@@ -259,13 +265,33 @@ export default function App() {
 
   const hands = useHandsFree({
     onActivate: (point) => {
+      // Modo de alvos reais: dentro do zoom (nível 2), se elementos
+      // clicáveis foram encontrados no quadrante, a piscada clica no alvo
+      // mais próximo de onde a cabeça está apontando agora — não precisa
+      // de elementFromPoint nem reprojeção, já temos a referência real do
+      // elemento.
+      const targets = zoomTargetsRef.current
+      if (targets.length) {
+        let bestIndex = 0
+        let bestDist = Infinity
+        targets.forEach((candidate, index) => {
+          const dist = Math.hypot(candidate.preFracX - point.x, candidate.preFracY - point.y)
+          if (dist < bestDist) {
+            bestDist = dist
+            bestIndex = index
+          }
+        })
+        const target = targets[bestIndex]?.el
+        target?.focus?.()
+        target?.click?.()
+        return
+      }
+
+      // Sem alvos detectados (ex.: zoom visual sem o scan de elementos,
+      // modo antigo): cai pro clique por coordenada, reprojetando o ponto
+      // pra posição visual real quando o quadrante está ampliado.
       const rect = contentRef.current?.getBoundingClientRect()
       if (!rect) return
-      // point vem em fração da página original (0-1). Quando o quadrante
-      // está ampliado visualmente (zoomStyle), o elemento já não está mais
-      // nessa posição original na tela — precisa reprojetar o ponto pra
-      // onde o CSS transform realmente o desenhou, senão o clique mira no
-      // lugar errado.
       let fx = point.x
       let fy = point.y
       if (hands.level === 1 && hands.zoomRect) {
@@ -276,9 +302,7 @@ export default function App() {
       const x = rect.left + fx * rect.width
       const y = rect.top + fy * rect.height
       const element = document.elementFromPoint(x, y)
-      const target = element?.closest(
-        'button, a, input, textarea, [contenteditable="true"], [role="button"]',
-      ) ?? element
+      const target = element?.closest(CLICKABLE_SELECTOR) ?? element
       if (!target) return
       target.focus?.()
       target.click?.()
@@ -287,6 +311,109 @@ export default function App() {
     onTopTab: (index) => activateTab(TAB_IDS[index] ?? 'browser'),
   })
   handsRef.current = hands
+
+  // Nível 2: em vez de uma subgrade genérica de 6 retângulos iguais,
+  // escaneia o quadrante escolhido em busca de elementos clicáveis reais e
+  // deixa a pessoa selecionar olhando direto pra eles. Mostra só os 6 mais
+  // próximos do centro do quadrante; se não achar nenhum, cancela o zoom.
+  useLayoutEffect(() => {
+    if (hands.level !== 1 || !hands.zoomRect) {
+      setZoomTargets([])
+      return
+    }
+    const content = contentRef.current
+    const contentBox = content?.getBoundingClientRect()
+    if (!content || !contentBox) return
+
+    const rect = hands.zoomRect
+    const qLeft = contentBox.left + rect.x * contentBox.width
+    const qTop = contentBox.top + rect.y * contentBox.height
+    const qRight = qLeft + rect.w * contentBox.width
+    const qBottom = qTop + rect.h * contentBox.height
+    const qCenterX = (qLeft + qRight) / 2
+    const qCenterY = (qTop + qBottom) / 2
+
+    const candidates = Array.from(content.querySelectorAll(CLICKABLE_SELECTOR)).filter(
+      (el) => {
+        const box = el.getBoundingClientRect()
+        if (box.width <= 0 || box.height <= 0) return false
+        const cx = box.left + box.width / 2
+        const cy = box.top + box.height / 2
+        return cx >= qLeft && cx <= qRight && cy >= qTop && cy <= qBottom
+      },
+    )
+
+    if (!candidates.length) {
+      setZoomTargets([])
+      handsRef.current?.cancelZoom?.()
+      showToast('Nada clicável neste quadrante.')
+      return
+    }
+
+    const ranked = candidates
+      .map((el) => {
+        const box = el.getBoundingClientRect()
+        const cx = box.left + box.width / 2
+        const cy = box.top + box.height / 2
+        return {
+          el,
+          preFracX: (cx - contentBox.left) / contentBox.width,
+          preFracY: (cy - contentBox.top) / contentBox.height,
+          preWidth: box.width,
+          preHeight: box.height,
+          dist: Math.hypot(cx - qCenterX, cy - qCenterY),
+        }
+      })
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, MAX_ZOOM_TARGETS)
+
+    setZoomTargets(ranked)
+  }, [hands.level, hands.zoomRect, showToast])
+
+  // Posições de exibição dos alvos: projeta cada elemento (medido antes do
+  // zoom visual) pra onde ele realmente aparece na tela depois do CSS
+  // transform ampliar o quadrante escolhido.
+  const zoomTargetBoxes = useMemo(() => {
+    if (!zoomTargets.length || hands.level !== 1 || !hands.zoomRect) return []
+    const contentBox = contentRef.current?.getBoundingClientRect()
+    if (!contentBox) return []
+    const rect = hands.zoomRect
+    const scaleX = 1 / rect.w
+    const scaleY = 1 / rect.h
+    return zoomTargets.map((target) => {
+      const centerXRel = (target.preFracX - rect.x) * scaleX * contentBox.width
+      const centerYRel = (target.preFracY - rect.y) * scaleY * contentBox.height
+      const width = target.preWidth * scaleX
+      const height = target.preHeight * scaleY
+      return {
+        el: target.el,
+        preFracX: target.preFracX,
+        preFracY: target.preFracY,
+        box: {
+          left: contentBox.left + centerXRel - width / 2,
+          top: contentBox.top + centerYRel - height / 2,
+          width,
+          height,
+        },
+      }
+    })
+  }, [zoomTargets, hands.level, hands.zoomRect])
+
+  // Alvo mais próximo de onde a cabeça está apontando agora, pra destacar
+  // visualmente qual seria clicado se a pessoa piscar neste instante.
+  const selectedTargetIndex = useMemo(() => {
+    if (!zoomTargetBoxes.length) return -1
+    let bestIndex = 0
+    let bestDist = Infinity
+    zoomTargetBoxes.forEach((target, index) => {
+      const dist = Math.hypot(target.preFracX - hands.pointer.x, target.preFracY - hands.pointer.y)
+      if (dist < bestDist) {
+        bestDist = dist
+        bestIndex = index
+      }
+    })
+    return bestIndex
+  }, [zoomTargetBoxes, hands.pointer])
 
   useEffect(() => {
     const onFocusIn = (event) => {
@@ -486,6 +613,8 @@ export default function App() {
         level={hands.level}
         selectedIndex={hands.selectedIndex}
         progress={hands.progress}
+        targets={zoomTargetBoxes}
+        selectedTargetIndex={selectedTargetIndex}
       />
 
       <video

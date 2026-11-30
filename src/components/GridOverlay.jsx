@@ -1,6 +1,46 @@
 /** Overlay semitransparente da grade recursiva (não intercepta o mouse). */
 
-export default function GridOverlay({ rect, zone, level, selectedIndex, progress }) {
+export default function GridOverlay({
+  rect,
+  zone,
+  level,
+  selectedIndex,
+  progress,
+  targets,
+  selectedTargetIndex,
+}) {
+  if (level === 1 && targets?.length) {
+    return (
+      <div className="grid-overlay grid-overlay--targets" aria-hidden="true">
+        {targets.map((target, index) => (
+          <div
+            key={target.key ?? index}
+            className={`target-box ${index === selectedTargetIndex ? 'target-box--active' : ''}`}
+            style={{
+              left: target.box.left,
+              top: target.box.top,
+              width: target.box.width,
+              height: target.box.height,
+            }}
+          >
+            <span className="target-box__number">{index + 1}</span>
+            {index === selectedTargetIndex && progress > 0 && (
+              <div className="target-box__progress">
+                <div
+                  className="target-box__progress-fill"
+                  style={{ width: `${Math.round(progress * 100)}%` }}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+        <div className="grid-overlay__badge grid-overlay__badge--floating">
+          NÍVEL 2 · olhe pro item e pisque para clicar · dupla piscada/chacoalhão = cancelar
+        </div>
+      </div>
+    )
+  }
+
   if (!rect) return null
   const rows = zone === 'topbar' ? 1 : 2
   const total = rows * 3

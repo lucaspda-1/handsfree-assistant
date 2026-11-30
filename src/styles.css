@@ -364,6 +364,64 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .grid-overlay--zoom { border: 2px solid rgba(103, 232, 249, .4); }
 
+/* Modo de seleção por elementos reais (nível 2 quando há alvos detectados) */
+.grid-overlay--targets {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+.target-box {
+  position: fixed;
+  border: 2px dashed rgba(103, 232, 249, .5);
+  border-radius: 10px;
+  background: rgba(7, 17, 31, .1);
+  transition: border-color .12s ease, background .12s ease, box-shadow .12s ease,
+    left .18s ease, top .18s ease, width .18s ease, height .18s ease;
+}
+.target-box--active {
+  border: 3px solid var(--accent-strong);
+  background: rgba(34, 211, 238, .14);
+  box-shadow: inset 0 0 28px rgba(34, 211, 238, .22), 0 0 22px rgba(34, 211, 238, .25);
+}
+.target-box__number {
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(7, 17, 31, .92);
+  border: 1px solid var(--accent);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 800;
+}
+.target-box__progress {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -10px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(2, 6, 12, .7);
+  overflow: hidden;
+}
+.target-box__progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--success));
+  transition: width .08s linear;
+}
+.grid-overlay__badge--floating {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+}
+
 /* ---------- Painel de calibração ---------- */
 .camera-source {
   position: fixed;
