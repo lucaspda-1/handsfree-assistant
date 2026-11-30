@@ -43,8 +43,9 @@ export default function TopBar({
         <button
           className={`mic-button ${micActive ? 'mic-button--active' : ''}`}
           onClick={onMic}
-          title={micActive ? 'Parar escuta' : 'Iniciar ditado'}
+          title={`${micActive ? 'Parar escuta' : 'Iniciar ditado'} (opção 4 da barra superior)`}
         >
+          <span className="mic-button__index">4</span>
           <span aria-hidden="true" className="mic-button__dot" />
           <span>{micActive ? 'Ouvindo' : 'Falar'}</span>
         </button>

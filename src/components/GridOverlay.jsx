@@ -2,8 +2,9 @@
 
 export default function GridOverlay({ rect, zone, level, selectedIndex, progress }) {
   if (!rect) return null
+  const columns = zone === 'topbar' ? 4 : 3
   const rows = zone === 'topbar' ? 1 : 2
-  const total = rows * 3
+  const total = rows * columns
 
   return (
     <div
@@ -13,7 +14,7 @@ export default function GridOverlay({ rect, zone, level, selectedIndex, progress
         top: rect.top,
         width: rect.width,
         height: rect.height,
-        gridTemplateColumns: 'repeat(3, 1fr)',
+        gridTemplateColumns: `repeat(${columns}, 1fr)`,
         gridTemplateRows: `repeat(${rows}, 1fr)`,
       }}
       aria-hidden="true"
@@ -41,7 +42,7 @@ export default function GridOverlay({ rect, zone, level, selectedIndex, progress
       ))}
       <div className="grid-overlay__badge">
         {zone === 'topbar'
-          ? 'BARRA SUPERIOR · piscada para escolher aba'
+          ? 'BARRA SUPERIOR · 1-3 abas · 4 = Falar (piscada)'
           : level === 1
             ? 'NÍVEL 2 · piscada = clicar · dupla piscada/chacoalhão = cancelar'
             : 'NÍVEL 1 · mova a cabeça e pisque para ampliar'}

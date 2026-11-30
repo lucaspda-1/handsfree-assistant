@@ -44,8 +44,9 @@ FACE_LANDMARKER_MODEL_URL=/models/face_landmarker.task
 | Piscar novamente no subquadrante | Clica no elemento sob ele e volta à grade principal |
 | Chacoalhar a cabeça (duas inversões rápidas de yaw) | Cancela o zoom |
 | Duas piscadas completas em sequência rápida | Cancela o zoom (aguarde ~1 s após ampliar para clicar) |
-| Inclinar a cabeça para cima | Ativa a grade 3x1 sobre a barra superior (abas e microfone) |
-| Falar / clicar em um campo de texto | Inicia o ditado no campo focado |
+| Inclinar a cabeça para cima | Ativa a grade 4x1 sobre a barra superior |
+| Piscar na opção 4 do topo | Liga/desliga o microfone (**Falar**) sem usar as mãos |
+| Focar um campo de texto pela grade | Inicia o ditado no campo focado automaticamente |
 
 ### Comandos de voz reservados
 
@@ -78,6 +79,8 @@ O navegador não consegue disparar atalhos globais do sistema por segurança. Po
 1. Troque no `.env`: `VOICE_ENGINE=HANDY_SHORTCUT` (mantenha `HANDY_TRIGGER_HOTKEY=ctrl+alt+h`) e reinicie o `npm run dev`.
 2. Instale e deixe o bridge rodando em outro terminal (comandos abaixo).
 3. Configure o mesmo atalho `ctrl+alt+h` no app Handy.
+
+A opção 4 da barra superior (inclinar a cabeça para cima + piscar) aciona o mesmo botão **Falar**, sem mouse, tanto no modo Web Speech quanto no Handy.
 
 ```bash
 python3 -m venv .venv

@@ -255,7 +255,10 @@ export default function App() {
       target.click?.()
     },
     onCancel: () => showToast('Zoom cancelado.'),
-    onTopTab: (index) => setActiveTab(TAB_IDS[index] ?? 'browser'),
+    onTopTab: (index) => {
+      if (index === 3) voiceRef.current?.toggle?.()
+      else setActiveTab(TAB_IDS[index] ?? 'browser')
+    },
   })
   handsRef.current = hands
 
