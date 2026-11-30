@@ -7,6 +7,8 @@ const EMPTY_METRICS = {
   ear: 0,
   earLeft: 0,
   earRight: 0,
+  earBaseline: 0,
+  earThreshold: 0,
   yawDeg: 0,
   pitchDeg: 0,
   rollDeg: 0,
@@ -41,6 +43,7 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
     yawSamples: [],
     shakeCooldownUntil: 0,
     lastDisplayAt: 0,
+    earBaseline: null,
   })
 
   const [view, setView] = useState({
@@ -216,7 +219,17 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         }
       }
 
-      const closed = ear < config.BLINK_EAR_THRESHOLD
+      // Threshold adaptativo: aprende o EAR médio de "olho aberto" e dispara
+      // quando houver uma queda relativa (BLINK_EAR_DROP_RATIO) a partir dele.
+      // Isso cobre pessoas cujo EAR fechado não cai abaixo do threshold fixo
+      // (ex.: olhos naturalmente mais estreitos). O threshold fixo continua
+      // valendo como piso de segurança (OR), preservando o comportamento de
+      // quem já tinha boa separação absoluta entre aberto e fechado.
+      if (current.earBaseline == null) current.earBaseline = ear
+      const adaptiveThreshold =
+        current.earBaseline * (1 - config.BLINK_EAR_DROP_RATIO)
+      const closed = ear < adaptiveThreshold || ear < config.BLINK_EAR_THRESHOLD
+
       let progress = 0
       if (closed) {
         if (!current.closedAt) current.closedAt = now
@@ -232,6 +245,9 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
       } else {
         if (current.closedAt) current.cooldownUntil = now + 120
         current.closedAt = 0
+        const smoothing = 0.08
+        current.earBaseline =
+          current.earBaseline * (1 - smoothing) + ear * smoothing
       }
       current.closed = closed
 
@@ -242,6 +258,8 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
             ear,
             earLeft: frame.earLeft,
             earRight: frame.earRight,
+            earBaseline: current.earBaseline,
+            earThreshold: Math.max(adaptiveThreshold, config.BLINK_EAR_THRESHOLD),
             yawDeg: frame.yawDeg,
             pitchDeg: frame.pitchDeg,
             rollDeg: frame.rollDeg,

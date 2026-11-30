@@ -72,7 +72,8 @@ Todas as variáveis podem ser escritas com ou sem o prefixo `VITE_` (ex.: `VITE_
 | --- | --- | --- |
 | `HEAD_SENSITIVITY_X` / `HEAD_SENSITIVITY_Y` | `1.5` | Ganho do cursor pela cabeça (negativo inverte o eixo) |
 | `HEAD_DEADZONE` | `0.08` | Zona morta em radianos no centro |
-| `BLINK_EAR_THRESHOLD` | `0.22` | EAR abaixo disso = olho fechado |
+| `BLINK_EAR_THRESHOLD` | `0.22` | Piso absoluto: EAR abaixo disso = olho fechado |
+| `BLINK_EAR_DROP_RATIO` | `0.15` | Queda relativa do EAR (vs. média de olho aberto aprendida em tempo real) para contar piscada — ajuste se a piscada não disparar |
 | `BLINK_HOLD_DURATION_MS` | `500` | Tempo de fechamento para confirmar |
 | `DOUBLE_BLINK_MS` | `900` | Janela para dupla piscada de cancelamento |
 | `TOPBAR_HEAD_PITCH` | `0.42` | Inclinação para cima que ativa a barra superior |
@@ -106,7 +107,7 @@ O Handy digitará no campo focado; o app intercepta comandos e expressões matem
 
 Canto inferior direito: mini-câmera com landmarks, EAR de cada olho, yaw/pitch/roll em graus, FPS e origem da pose (matriz 4x4 do MediaPipe, com fallback geométrico). Dicas:
 
-- Olhos abertos costumam dar EAR entre `0.25` e `0.35`; fechados, perto de `0`. Ajuste `BLINK_EAR_THRESHOLD` conforme seu rosto.
+- Olhos abertos costumam dar EAR entre `0.25` e `0.35`; fechados, perto de `0`. O app aprende sozinho a sua média de "olho aberto" (mostrada como `baseline` no painel) e dispara a piscada quando o EAR cair `BLINK_EAR_DROP_RATIO` (padrão 15%) abaixo dela — útil para quem tem olhos mais estreitos, cujo EAR fechado não cai perto de `0`. Se a piscada não estiver sendo detectada mesmo segurando o olho fechado, diminua `BLINK_EAR_DROP_RATIO` (ex.: `0.08`); se disparar sem querer, aumente (ex.: `0.25`).
 - Se o destaque andar ao contrário, use valores negativos em `HEAD_SENSITIVITY_X`/`HEAD_SENSITIVITY_Y`. Se a barra superior ativar ao inclinar para baixo, defina `TOPBAR_HEAD_PITCH` negativo.
 - Se o destaque tremer, aumente `HEAD_DEADZONE` ou reduza a sensibilidade.
 

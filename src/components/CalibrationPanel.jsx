@@ -90,8 +90,13 @@ export default function CalibrationPanel({
     return () => cancelAnimationFrame(animationFrame)
   }, [metricsRef, videoRef])
 
-  const earPercent = Math.min(100, (metrics.ear / (config.BLINK_EAR_THRESHOLD * 2)) * 100)
-  const thresholdPercent = 50
+  const earScaleMax = Math.max(
+    metrics.earBaseline * 1.4,
+    config.BLINK_EAR_THRESHOLD * 2,
+    0.4,
+  )
+  const earPercent = Math.min(100, (metrics.ear / earScaleMax) * 100)
+  const thresholdPercent = Math.min(100, (metrics.earThreshold / earScaleMax) * 100)
   const statusLabel = {
     idle: 'Aguardando',
     loading: 'Carregando modelo…',
@@ -125,7 +130,7 @@ export default function CalibrationPanel({
             {fmt(metrics.ear, 3)}
           </strong>
           <span className="calibration__muted">
-            limiar {fmt(config.BLINK_EAR_THRESHOLD, 2)}
+            limiar {fmt(metrics.earThreshold, 2)}
           </span>
         </div>
         <div className="ear-bar">
@@ -139,6 +144,9 @@ export default function CalibrationPanel({
           <span>olho E {fmt(metrics.earLeft, 3)}</span>
           <span>olho D {fmt(metrics.earRight, 3)}</span>
           <span>{metrics.closed ? 'FECHADO' : 'ABERTO'}</span>
+        </div>
+        <div className="calibration__row calibration__muted">
+          <span>baseline (olho aberto) {fmt(metrics.earBaseline, 3)}</span>
         </div>
       </div>
 
