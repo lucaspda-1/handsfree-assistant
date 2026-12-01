@@ -210,7 +210,7 @@ export default function App() {
           voiceRef.current?.toggle?.()
           break
         case 'TO_TOPBAR':
-          showToast('Incline a cabeça para cima para usar a barra superior.')
+          showToast('Incline a cabeça para cima ou para baixo para rolar a página.')
           break
         case 'CALC_CLEAR':
           updateExpression('')
