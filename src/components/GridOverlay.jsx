@@ -23,7 +23,6 @@ export default function GridOverlay({
               height: target.box.height,
             }}
           >
-            <span className="target-box__number">{index + 1}</span>
             {index === selectedTargetIndex && progress > 0 && (
               <div className="target-box__progress">
                 <div
@@ -65,7 +64,6 @@ export default function GridOverlay({
           key={index}
           className={`grid-cell ${index === selectedIndex ? 'grid-cell--active' : ''}`}
         >
-          <span className="grid-cell__number">{index + 1}</span>
           {index === selectedIndex && (
             <>
               <div className="grid-cell__progress">

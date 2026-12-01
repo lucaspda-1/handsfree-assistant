@@ -61,7 +61,7 @@ No modo `HANDY_SHORTCUT`, a voz é reconhecida pelo app Handy externo; o atalho 
 
 ### Comandos de voz reservados
 
-`para baixo`/`rolar para baixo`, `para cima`/`rolar para cima`, `voltar`, `apagar` (última palavra), `confirmar`/`enter`, `cancelar`, `abrir navegador`, `abrir bloco de notas`, `abrir calculadora`, `microfone`, `barra superior`.
+`para baixo`/`rolar para baixo`, `para cima`/`rolar para cima`, `voltar`, `avançar`, `apagar` (última palavra), `confirmar`/`enter`, `cancelar`, `abrir navegador`, `abrir bloco de notas`, `abrir calculadora`, `microfone`, `barra superior`.
 
 Na calculadora, expressões em português são entendidas: **“vinte e cinco vezes quatro”** → `25 * 4` → `100`.
 

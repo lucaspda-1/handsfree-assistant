@@ -130,6 +130,18 @@ export default function App() {
     setAddress(target?.url ?? config.DEFAULT_HOME_URL)
   }, [showToast])
 
+  const goForward = useCallback(() => {
+    if (historyIndexRef.current >= historyRef.current.length - 1) {
+      showToast('Não há página seguinte.')
+      return
+    }
+    historyIndexRef.current += 1
+    const index = historyIndexRef.current
+    setHistoryIndex(index)
+    const target = historyRef.current[index]
+    setAddress(target?.url ?? config.DEFAULT_HOME_URL)
+  }, [showToast])
+
   const submitAddress = useCallback(
     (event) => {
       event?.preventDefault?.()
@@ -172,6 +184,9 @@ export default function App() {
           break
         case 'BACK':
           goBack()
+          break
+        case 'FORWARD':
+          goForward()
           break
         case 'DELETE_WORD':
           if (field?.id === 'calc-input') {
@@ -220,7 +235,17 @@ export default function App() {
           break
       }
     },
-    [activateTab, evaluate, expression, goBack, pushPage, scrollPage, showToast, updateExpression],
+    [
+      activateTab,
+      evaluate,
+      expression,
+      goBack,
+      goForward,
+      pushPage,
+      scrollPage,
+      showToast,
+      updateExpression,
+    ],
   )
   executeCommandRef.current = executeCommand
 
@@ -348,6 +373,7 @@ export default function App() {
 
     const candidates = Array.from(content.querySelectorAll(CLICKABLE_SELECTOR)).filter(
       (el) => {
+        if (el.disabled) return false
         const box = el.getBoundingClientRect()
         if (box.width <= 0 || box.height <= 0) return false
         const cx = box.left + box.width / 2
@@ -552,6 +578,10 @@ export default function App() {
         onAddressChange={setAddress}
         onSubmit={submitAddress}
         onNavigate={navigate}
+        onBack={goBack}
+        onForward={goForward}
+        canGoBack={historyIndex > 0}
+        canGoForward={historyIndex < history.length - 1}
         onOpenExternal={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
       />
     )
@@ -560,8 +590,12 @@ export default function App() {
     address,
     evaluate,
     expression,
+    goBack,
+    goForward,
     handleCalcKey,
     handleCopy,
+    history.length,
+    historyIndex,
     navigate,
     notes,
     page,

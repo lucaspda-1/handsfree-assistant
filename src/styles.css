@@ -322,9 +322,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .grid-cell {
   position: relative;
-  border: 2px dashed rgba(103, 232, 249, .32);
+  border: 2px dashed transparent;
   border-radius: 14px;
-  background: rgba(7, 17, 31, .18);
+  background: transparent;
   transition: border-color .12s ease, background .12s ease, box-shadow .12s ease;
 }
 .grid-cell--active {
@@ -332,15 +332,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   background: rgba(34, 211, 238, .12);
   box-shadow: inset 0 0 28px rgba(34, 211, 238, .2), 0 0 22px rgba(34, 211, 238, .22);
 }
-.grid-cell__number {
-  position: absolute;
-  top: 10px;
-  left: 14px;
-  font-size: 22px;
-  font-weight: 800;
-  color: rgba(226, 232, 240, .75);
-}
-.grid-cell--active .grid-cell__number { color: var(--accent-strong); }
 .grid-cell__progress {
   position: absolute;
   left: 14px;
@@ -388,9 +379,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .target-box {
   position: fixed;
-  border: 2px dashed rgba(103, 232, 249, .5);
+  border: 2px dashed transparent;
   border-radius: 10px;
-  background: rgba(7, 17, 31, .1);
+  background: transparent;
   transition: border-color .12s ease, background .12s ease, box-shadow .12s ease,
     left .18s ease, top .18s ease, width .18s ease, height .18s ease;
 }
@@ -398,22 +389,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   border: 3px solid var(--accent-strong);
   background: rgba(34, 211, 238, .14);
   box-shadow: inset 0 0 28px rgba(34, 211, 238, .22), 0 0 22px rgba(34, 211, 238, .25);
-}
-.target-box__number {
-  position: absolute;
-  top: -11px;
-  left: -11px;
-  width: 22px;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: rgba(7, 17, 31, .92);
-  border: 1px solid var(--accent);
-  color: var(--accent-strong);
-  font-size: 12px;
-  font-weight: 800;
 }
 .target-box__progress {
   position: absolute;

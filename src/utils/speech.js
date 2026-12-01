@@ -14,6 +14,7 @@ const COMMAND_PATTERNS = [
   { type: 'SCROLL_DOWN', match: /^(rolar para baixo|role para baixo|rola para baixo|para baixo|vai para baixo|va para baixo|descer|desce|desca|ir para baixo|baixo)$/ },
   { type: 'SCROLL_UP', match: /^(rolar para cima|role para cima|rola para cima|para cima|vai para cima|va para cima|subir|sobe|suba|ir para cima|cima)$/ },
   { type: 'BACK', match: /^(voltar|volta|retornar|voltar pagina|go back)$/ },
+  { type: 'FORWARD', match: /^(avancar|avanca|avancar pagina|ir para frente|proxima pagina|proximo)$/ },
   { type: 'DELETE_WORD', match: /^(apagar|apaga|deletar|backspace|apagar ultima palavra|apagar a ultima palavra)$/ },
   { type: 'CONFIRM', match: /^(confirmar|confirma|enter|enviar|pesquisar|buscar)$/ },
   { type: 'CANCEL', match: /^(cancelar|cancela|sair do zoom|fechar zoom)$/ },

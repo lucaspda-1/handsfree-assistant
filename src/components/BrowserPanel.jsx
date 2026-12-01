@@ -6,11 +6,35 @@ export default function BrowserPanel({
   onAddressChange,
   onSubmit,
   onNavigate,
+  onBack,
+  onForward,
+  canGoBack,
+  canGoForward,
   onOpenExternal,
 }) {
   return (
     <section className="panel browser-panel" aria-label="Navegador Web">
       <form className="address-bar" onSubmit={onSubmit}>
+        <button
+          type="button"
+          className="button button--ghost"
+          onClick={onBack}
+          disabled={!canGoBack}
+          title="Voltar página"
+          aria-label="Voltar página"
+        >
+          ←
+        </button>
+        <button
+          type="button"
+          className="button button--ghost"
+          onClick={onForward}
+          disabled={!canGoForward}
+          title="Avançar página"
+          aria-label="Avançar página"
+        >
+          →
+        </button>
         <button
           type="button"
           className="button button--ghost"
