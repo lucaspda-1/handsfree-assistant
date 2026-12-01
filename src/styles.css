@@ -334,9 +334,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .keyboard-group {
   position: relative;
   min-height: 150px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 16px;
-  background: var(--panel);
+  background: transparent;
   overflow: hidden;
 }
 .keyboard-group__keys {
@@ -356,20 +356,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   max-width: 90px;
   min-height: 44px;
   border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--panel-light);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text);
   font-size: 18px;
   font-weight: 700;
   text-transform: uppercase;
+  transition: border-color .12s ease, background .12s ease, box-shadow .12s ease;
 }
-.keyboard__key:hover { border-color: var(--accent); }
 .keyboard__key--wide {
   flex-basis: 110px;
   font-size: 14px;
   text-transform: none;
-  background: rgba(56, 189, 248, .14);
-  border-color: var(--accent);
 }
 .keyboard-group__preview {
   position: absolute;
