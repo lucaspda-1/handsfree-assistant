@@ -10,9 +10,20 @@
 import { createHandsFreeEngine } from '../../../src/core/handsFreeEngine'
 import {
   applySpokenPunctuation,
+  matchCalcCommand,
   matchConfirmation,
   matchVoiceCommand,
+  normalizeSpeech,
+  speechToMath,
 } from '../../../src/utils/speech'
+import {
+  endsWithOperator,
+  evaluateExpression,
+  formatResult,
+  mathBackspace,
+  mathRemoveLastToken,
+  prettyMath,
+} from '../../../src/utils/math'
 import { KEY_LABELS, KEYBOARD_GROUPS, KEYS_THAT_CLOSE_ZOOM } from '../../../src/config/keyboardLayout'
 import styles from './overlay.css?raw'
 import { pickTarget, refreshTargets, scanTargets, targetsFromElements } from './targets'
@@ -33,6 +44,38 @@ const escapeHtml = (text) =>
 // Teclado dentro da página: os 6 grupos ocupam exatamente os 6 quadrantes da
 // grade (mesma disposição do app, src/config/keyboardLayout.js). Pisca no
 // grupo -> as teclas viram alvos -> o zoom fica aberto enquanto digita.
+// Calculadora em tela própria, por cima da página: mesmas teclas e mesmas
+// funções de cálculo/fala do app. Mira DIRETA nas teclas (sem quadrantes nem
+// zoom), como a calculadora do app — as teclas são grandes o bastante.
+const CALC_KEYS = [
+  ['7', '8', '9', '÷', 'C'],
+  ['4', '5', '6', '×', '⌫'],
+  ['1', '2', '3', '−', '('],
+  ['0', ',', '=', '+', ')'],
+]
+const CALC_HTML = `
+  <div class="calc" hidden>
+    <div class="calc__header">
+      <div class="calc__title">
+        <strong>Calculadora</strong>
+        <span>Fale a conta (“vinte e cinco vezes dez”, “mais cinco”, “igual”) ou aponte e pisque.</span>
+      </div>
+      <div class="calc__display">
+        <span class="calc__expression">0</span>
+        <span class="calc__result">= 0</span>
+      </div>
+      <button type="button" class="calc__close" data-action="calcClose">✕ Fechar</button>
+    </div>
+    <div class="calc__keys">
+      ${CALC_KEYS.flat()
+        .map(
+          (key) =>
+            `<button type="button" class="calc-key ${key === '=' ? 'calc-key--equals' : ''} ${['C', '⌫'].includes(key) ? 'calc-key--utility' : ''}" data-action="calcKey" data-key="${key}">${key}</button>`,
+        )
+        .join('')}
+    </div>
+  </div>`
+
 const KEYBOARD_HTML = `
   <div class="keyboard" hidden>
     ${KEYBOARD_GROUPS.map(
@@ -73,6 +116,7 @@ function main() {
     <style>${styles}</style>
     <div class="layer" hidden>
       ${KEYBOARD_HTML}
+      ${CALC_HTML}
       <div class="grid">${'<div class="cell"></div>'.repeat(6)}</div>
       <div class="quadrant" hidden></div>
       <div class="target" hidden></div>
@@ -82,6 +126,7 @@ function main() {
         <button type="button" data-action="back">← Voltar</button>
         <button type="button" data-action="newTab">＋ Nova aba</button>
         <button type="button" data-action="nextTab">⇥ Próxima aba</button>
+        <button type="button" data-action="calcOpen">🧮 Calculadora</button>
       </div>
       <div class="caption" hidden></div>
       <div class="toast" hidden></div>
@@ -127,10 +172,14 @@ function main() {
     toast: $('.toast'),
     badge: $('.badge'),
     confirm: $('.confirm'),
+    calc: $('.calc'),
+    calcExpression: $('.calc__expression'),
+    calcResult: $('.calc__result'),
   }
   const toolbarButtons = () => [...ui.toolbar.querySelectorAll('button')]
   const confirmButtons = () => [...ui.confirm.querySelectorAll('button')]
   const keyboardButtons = () => [...ui.keyboard.querySelectorAll('button')]
+  const calcButtons = () => [...ui.calc.querySelectorAll('button')]
 
   // ------------------------------------------------------------------ estado
   let port = null
@@ -140,6 +189,9 @@ function main() {
   let keyboardOpen = false
   let keyboardField = null
   let keyboardZoomed = false
+  let calcOpen = false
+  let calcExpression = ''
+  let calcResult = '0'
   let zoomTargets = []
   let selectedEl = null
   let lastField = null
@@ -244,6 +296,15 @@ function main() {
       case 'confirmYes':
         confirmClear()
         break
+      case 'calcOpen':
+        openCalc()
+        break
+      case 'calcClose':
+        closeCalc()
+        break
+      case 'calcKey':
+        pressCalcKey(el?.dataset.key)
+        break
       case 'confirmNo':
         closeConfirm('Texto mantido.')
         break
@@ -262,8 +323,92 @@ function main() {
     if (event.target.closest?.('.keyboard button')) event.preventDefault()
   })
 
+  // ---------------------------------------------------------- calculadora
+  // Mesma lógica da calculadora do app: conta guardada na forma de exibição
+  // ("25 × 10"); com operador no fim, mostra o resultado da parte completa.
+  function setCalcExpression(next) {
+    calcExpression = prettyMath(next)
+    const complete = calcExpression.replace(/[\s×÷+−^(]+$/, '')
+    if (!complete) calcResult = '0'
+    else {
+      try {
+        calcResult = formatResult(evaluateExpression(complete))
+      } catch {
+        calcResult = '—'
+      }
+    }
+    ui.calcExpression.textContent = calcExpression || '0'
+    ui.calcResult.textContent = `= ${calcResult}`
+  }
+  function openCalc() {
+    if (keyboardOpen) closeKeyboard()
+    if (engine.state.level === 1) {
+      suppressCancelToast = true
+      engine.cancelZoom()
+    }
+    calcOpen = true
+    ui.calc.hidden = false
+    ui.toolbar.hidden = true
+    setCalcExpression(calcExpression)
+    scheduleRender()
+  }
+  function closeCalc() {
+    calcOpen = false
+    ui.calc.hidden = true
+    ui.toolbar.hidden = false
+    scheduleRender()
+  }
+  function pressCalcKey(key) {
+    if (key === 'C') setCalcExpression('')
+    else if (key === '⌫') setCalcExpression(mathBackspace(calcExpression))
+    else if (key === '=') toast(`= ${calcResult}`)
+    else setCalcExpression(`${calcExpression}${key}`)
+  }
+  /** Fala com a calculadora aberta. Sempre trata (nunca vira texto solto). */
+  function handleCalcSpeech(text) {
+    if (/^(fechar|fecha|sair da) calculadora$/.test(normalizeSpeech(text).replace(/[.,!?]+/g, ''))) {
+      closeCalc()
+      return
+    }
+    if (matchCalcCommand(text) === 'EQUALS') {
+      toast(`= ${calcResult}`)
+      return
+    }
+    const command = matchVoiceCommand(text)
+    switch (command?.type) {
+      case 'CLEAR_ALL':
+        setCalcExpression('')
+        toast('Calculadora zerada.')
+        return
+      case 'DELETE_WORD':
+        setCalcExpression(mathRemoveLastToken(calcExpression))
+        return
+      case 'DELETE_CHAR':
+        setCalcExpression(mathBackspace(calcExpression))
+        return
+      case 'CANCEL':
+        closeCalc()
+        return
+      case 'CONFIRM':
+        toast(`= ${calcResult}`)
+        return
+      default:
+        break
+    }
+    const math = speechToMath(text)
+    if (!math) {
+      toast(`Não entendi a conta: “${text}”`)
+      return
+    }
+    // "mais cinco" continua; número depois de operador completa; outra conta
+    // falada começa do zero.
+    const continues = /^[+\-*/^%)]/.test(math) || (calcExpression && endsWithOperator(calcExpression))
+    setCalcExpression(continues ? `${calcExpression} ${math}` : math)
+  }
+
   // ------------------------------------------------------------- teclado
   function openKeyboard(field) {
+    if (calcOpen) closeCalc()
     keyboardField = field
     lastField = field
     keyboardOpen = true
@@ -442,9 +587,11 @@ function main() {
       case 'KEYBOARD_CLOSE':
         closeKeyboard()
         return true
+      case 'TAB_CALC':
+        openCalc()
+        return true
       case 'TAB_BROWSER':
       case 'TAB_NOTES':
-      case 'TAB_CALC':
       case 'TO_TOPBAR':
         toast('Esse comando é do app Hands-Free, não do navegador.')
         return true
@@ -459,6 +606,10 @@ function main() {
       return
     }
     caption('')
+    if (calcOpen && !confirmOpen) {
+      handleCalcSpeech(text)
+      return
+    }
     if (confirmOpen) {
       const answer = matchConfirmation(text)
       if (answer === 'yes') return confirmClear()
@@ -480,9 +631,13 @@ function main() {
   let suppressCancelToast = false
   const engine = createHandsFreeEngine({
     getCallbacks: () => ({
-      directMode: confirmOpen,
+      directMode: confirmOpen || calcOpen,
       onActivate: (point) => {
-        const targets = confirmOpen ? targetsFromElements(confirmButtons()) : zoomTargets
+        const targets = confirmOpen
+          ? targetsFromElements(confirmButtons())
+          : calcOpen
+            ? targetsFromElements(calcButtons())
+            : zoomTargets
         const target =
           targets.find((candidate) => candidate.el === selectedEl) ?? pickTarget(targets, point, null)
         return target ? activate(target.el) : false
@@ -491,7 +646,9 @@ function main() {
         if (!suppressCancelToast) toast('Zoom cancelado.')
         suppressCancelToast = false
       },
-      onScrollControl: (direction) => scrollPage(direction === 'up' ? -1 : 1),
+      onScrollControl: (direction) => {
+        if (!calcOpen) scrollPage(direction === 'up' ? -1 : 1)
+      },
     }),
     emit: (patch) => {
       Object.assign(view, patch)
@@ -550,7 +707,7 @@ function main() {
     }
 
     const inContent = view.zone === 'content'
-    ui.grid.hidden = !(view.level === 0 && inContent && !confirmOpen)
+    ui.grid.hidden = !(view.level === 0 && inContent && !confirmOpen && !calcOpen)
     ui.cells.forEach((cell, index) => {
       const isActive = index === view.selectedIndex
       cell.classList.toggle('cell--active', isActive)
@@ -574,7 +731,9 @@ function main() {
 
     const targets = confirmOpen
       ? targetsFromElements(confirmButtons())
-      : view.level === 1
+      : calcOpen
+        ? targetsFromElements(calcButtons())
+        : view.level === 1
         ? zoomTargets
         : []
     const selected = inContent ? pickTarget(targets, view.pointer, selectedEl) : null
@@ -615,6 +774,7 @@ function main() {
     else if (view.zone === 'topbar') badge = '↑ Rolando para cima — volte a cabeça ao centro'
     else if (view.zone === 'bottombar') badge = '↓ Rolando para baixo — volte a cabeça ao centro'
     else if (confirmOpen) badge = 'Aponte para Sim ou Não e pisque'
+    else if (calcOpen) badge = 'Aponte para a tecla e pisque · ou fale a conta · “fechar calculadora”'
     else if (keyboardOpen && view.level === 1) badge = 'Aponte para a tecla e pisque · “não” com a cabeça = voltar aos grupos'
     else if (keyboardOpen) badge = 'Aponte para um grupo de letras e pisque · ou fale o texto'
     else if (view.level === 1) badge = 'Aponte para o item e pisque para clicar · “não” com a cabeça = voltar'

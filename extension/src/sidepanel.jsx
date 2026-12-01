@@ -454,6 +454,7 @@ function SidePanel() {
           <li>“nova aba” · “fechar aba” · “próxima aba” · “aba anterior”</li>
           <li>“voltar” · “avançar” · “rolar para baixo/cima” · “recarregar”</li>
           <li>“tela cheia” · “sair da tela cheia” (no YouTube, o vídeo)</li>
+          <li>“abrir calculadora” · “vinte e cinco vezes dez” · “igual” · “fechar calculadora”</li>
           <li>Num campo: fale o texto · “apagar” · “apagar tudo” · “desfazer” · “confirmar”</li>
           <li>“cancelar” · “parar” (desliga o microfone)</li>
         </ul>

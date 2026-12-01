@@ -245,6 +245,68 @@
   font-size: clamp(22px, 2.6vw, 36px);
 }
 
+/* Calculadora em tela própria (mira direta, teclas enormes) */
+.calc {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 14px;
+  padding: 16px clamp(12px, 3vw, 40px) 64px;
+  background: rgba(7, 17, 31, 0.97);
+  color: var(--text);
+  pointer-events: auto;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.calc[hidden] { display: none; }
+.calc__header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 20px;
+  border: 1px solid #1e3a54;
+  border-radius: 16px;
+  background: #13263a;
+}
+.calc__title { display: grid; gap: 2px; max-width: 320px; }
+.calc__title strong { font-size: 22px; }
+.calc__title span { color: #94a3b8; font-size: 13px; }
+.calc__display { display: flex; align-items: baseline; justify-content: flex-end; gap: 22px; min-width: 0; }
+.calc__expression {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: clamp(30px, 3.6vw, 48px);
+}
+.calc__result { color: var(--accent-strong); font-size: clamp(26px, 3vw, 42px); white-space: nowrap; }
+.calc__close {
+  min-height: 56px;
+  padding: 0 20px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: #0d1b2a;
+  color: var(--text);
+  font: 700 18px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+.calc__keys {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 14px;
+}
+.calc-key {
+  border: 1px solid #1e3a54;
+  border-radius: 16px;
+  background: #13263a;
+  color: var(--text);
+  font: 800 clamp(28px, 4vw, 52px) system-ui, -apple-system, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+.calc-key--equals { background: rgba(56, 189, 248, 0.24); border-color: var(--accent); }
+.calc-key--utility { color: var(--danger); }
+
 /* Faixas de status */
 .badge,
 .toast,
