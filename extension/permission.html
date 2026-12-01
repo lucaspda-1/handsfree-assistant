@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hands-Free · Permissões</title>
+    <link rel="stylesheet" href="./src/panel.css" />
+  </head>
+  <body class="permission-page">
+    <main>
+      <h1>Hands-Free precisa da câmera e do microfone</h1>
+      <p>
+        O painel lateral do Chrome não consegue pedir essa permissão sozinho, então ela é
+        concedida uma vez por aqui. A imagem da câmera é processada só no seu computador; o
+        áudio do microfone vai para o serviço de fala do Chrome (Google) quando você liga o
+        ditado.
+      </p>
+      <button id="grant" type="button">Permitir câmera e microfone</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="./src/permission.js"></script>
+  </body>
+</html>
