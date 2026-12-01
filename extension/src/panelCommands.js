@@ -38,7 +38,15 @@ export function matchPanelCommand(text) {
   if (/^(proxima aba|aba seguinte|proxima guia|trocar de aba|trocar aba|outra aba)$/.test(normalized)) {
     return { action: 'nextTab' }
   }
-  if (/^(aba anterior|guia anterior|voltar aba|volta aba|voltar a aba|voltar uma aba|voltar de aba|voltar para a aba anterior|voltar pra aba anterior|ir para a aba anterior)$/.test(normalized)) {
+  // "voltar aba" = setinha "<" do Chrome (página anterior NESTA aba);
+  // "aba anterior" = trocar pra aba da esquerda. São coisas diferentes.
+  if (/^(voltar aba|volta aba|voltar a aba|voltar na aba|voltar uma pagina|voltar pagina|volta pagina|pagina anterior)$/.test(normalized)) {
+    return { action: 'back' }
+  }
+  if (/^(avancar aba|avanca aba|avancar na aba|avancar pagina|avanca pagina|proxima pagina)$/.test(normalized)) {
+    return { action: 'forward' }
+  }
+  if (/^(aba anterior|guia anterior|ir para a aba anterior|ir pra aba anterior|voltar para a aba anterior|voltar pra aba anterior|trocar para a aba anterior)$/.test(normalized)) {
     return { action: 'prevTab' }
   }
   if (/^(recarregar|recarrega|recarregar pagina|atualizar|atualizar pagina|atualiza)$/.test(normalized)) {
