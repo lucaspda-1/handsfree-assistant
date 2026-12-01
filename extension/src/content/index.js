@@ -99,6 +99,16 @@ function main() {
     </div>`
   document.documentElement.appendChild(host)
 
+  // Em tela cheia (ex.: vídeo do YouTube) só o elemento em tela cheia é
+  // desenhado: a camada vai junto pra dentro dele, pra grade e os avisos
+  // continuarem visíveis. Na saída, volta pro documento.
+  document.addEventListener('fullscreenchange', () => {
+    const fullscreen = document.fullscreenElement
+    const parent =
+      fullscreen && !(fullscreen instanceof HTMLVideoElement) ? fullscreen : document.documentElement
+    if (host.parentNode !== parent) parent.appendChild(host)
+  })
+
   const $ = (selector) => shadow.querySelector(selector)
   const ui = {
     layer: $('.layer'),
@@ -108,6 +118,7 @@ function main() {
     target: $('.target'),
     targetProgress: $('.target-progress'),
     keyboard: $('.keyboard'),
+    keyboardGroups: [...shadow.querySelectorAll('.kb-group')],
     keyboardText: $('.kb-preview__text'),
     dictateButton: $('[data-action="dictate"]'),
     toolbar: $('.toolbar'),
@@ -128,6 +139,7 @@ function main() {
   let confirmOpen = false
   let keyboardOpen = false
   let keyboardField = null
+  let keyboardZoomed = false
   let zoomTargets = []
   let selectedEl = null
   let lastField = null
@@ -246,6 +258,7 @@ function main() {
   function closeKeyboard() {
     keyboardOpen = false
     keyboardField = null
+    setKeyboardZoom(-1)
     ui.keyboard.hidden = true
     ui.toolbar.hidden = false
     if (engine.state.level === 1) {
@@ -254,6 +267,26 @@ function main() {
     }
     scheduleRender()
   }
+  // "Esquema do app": no zoom, só o grupo escolhido aparece, ocupando a tela
+  // inteira com teclas grandes. A mira continua restrita ao quadrante (é
+  // assim que o motor funciona), então a posição de cada tecla ampliada é
+  // convertida de volta pra dentro do quadrante — mesma conta do zoom do app.
+  function setKeyboardZoom(groupIndex) {
+    keyboardZoomed = groupIndex >= 0
+    ui.keyboard.classList.toggle('kb--zoomed', keyboardZoomed)
+    ui.keyboardGroups.forEach((group, index) => {
+      group.classList.toggle('kb-group--zoomed', index === groupIndex)
+    })
+  }
+  function keyboardZoomTargets(rect, groupIndex) {
+    const buttons = [...ui.keyboardGroups[groupIndex].querySelectorAll('button')]
+    return targetsFromElements(buttons).map((target) => ({
+      ...target,
+      fracX: rect.x + target.fracX * rect.w,
+      fracY: rect.y + target.fracY * rect.h,
+    }))
+  }
+
   /** Tecla do teclado da página. Devolve true pra manter o zoom do grupo. */
   function typeKey(key) {
     const field = keyboardField?.isConnected ? keyboardField : currentField()
@@ -470,7 +503,14 @@ function main() {
 
     // Entrou no zoom: escaneia os alvos reais do quadrante (+ barra).
     if (view.level === 1 && previousLevel !== 1 && view.zoomRect) {
-      zoomTargets = scanTargets(view.zoomRect, keyboardOpen ? keyboardButtons() : toolbarButtons())
+      if (keyboardOpen) {
+        const r = view.zoomRect
+        const groupIndex = Math.round(r.x * 3) + Math.round(r.y * 2) * 3
+        setKeyboardZoom(groupIndex)
+        zoomTargets = keyboardZoomTargets(r, groupIndex)
+      } else {
+        zoomTargets = scanTargets(view.zoomRect, toolbarButtons())
+      }
       if (!zoomTargets.length) {
         suppressCancelToast = true
         engine.cancelZoom()
@@ -478,12 +518,13 @@ function main() {
       }
     } else if (view.level !== 1) {
       zoomTargets = []
+      if (keyboardZoomed) setKeyboardZoom(-1)
     }
     previousLevel = view.level
 
     // A página rola/muda: atualiza as caixas dos alvos de tempos em tempos.
     const now = performance.now()
-    if (zoomTargets.length && (targetsDirty || now - lastRefreshAt > 300)) {
+    if (zoomTargets.length && !keyboardZoomed && (targetsDirty || now - lastRefreshAt > 300)) {
       zoomTargets = refreshTargets(zoomTargets)
       targetsDirty = false
       lastRefreshAt = now
@@ -501,7 +542,7 @@ function main() {
       }
     })
 
-    ui.quadrant.hidden = !(view.level === 1 && view.zoomRect)
+    ui.quadrant.hidden = !(view.level === 1 && view.zoomRect) || keyboardZoomed
     if (!ui.quadrant.hidden) {
       const r = view.zoomRect
       place(ui.quadrant, {
@@ -591,6 +632,13 @@ function main() {
           break
         case 'toast':
           toast(message.text)
+          break
+        case 'blurField':
+          // Antes de um atalho de teclado do site (ex.: "f" do YouTube).
+          if (isEditable(document.activeElement)) document.activeElement.blur()
+          break
+        case 'exitFullscreen':
+          if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
           break
         default:
           break

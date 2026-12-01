@@ -42,7 +42,7 @@ FACE_LANDMARKER_MODEL_URL=/models/face_landmarker.task
 | Mover a cabeça (yaw/pitch) | Move o destaque entre os 6 quadrantes (3x2) |
 | Piscar e manter fechado por `BLINK_HOLD_DURATION_MS` | Amplia o quadrante em 6 subquadrantes (nível 2) |
 | Piscar novamente no subquadrante | Clica no elemento sob ele e volta à grade principal |
-| Fazer "não" com a cabeça (direita-esquerda-direita, rápido; não importa a posição de partida) | Cancela o zoom (também: botão "Cancelar zoom" ou dizer "cancelar") |
+| Fazer "não" com a cabeça (direita-esquerda-direita-esquerda, rápido e firme; não importa a posição de partida) | Cancela o zoom (também: botão "Cancelar zoom" ou dizer "cancelar") |
 | Inclinar a cabeça para cima além do limite dos quadrantes | Rola o conteúdo para cima; volte ao centro para repetir |
 | Inclinar a cabeça para baixo além do limite dos quadrantes | Rola o conteúdo para baixo; volte ao centro para repetir |
 | Dizer “abrir navegador”, “bloco de notas” ou “calculadora” | Abre o módulo e foca o campo principal |

@@ -203,6 +203,48 @@
 }
 @keyframes kb-caret { 50% { opacity: 0; } }
 
+/* Visão geral do teclado: só se escolhe o GRUPO, então o nome dele fica
+   grande e as teclas aparecem pequenas, só como prévia. */
+.keyboard:not(.kb--zoomed) .kb-group__label {
+  font-size: clamp(30px, 4.2vw, 64px);
+  margin-top: auto;
+}
+.keyboard:not(.kb--zoomed) .kb-group__keys {
+  flex: 0 1 auto;
+  margin-bottom: auto;
+  padding-top: 10px;
+  opacity: 0.55;
+}
+.keyboard:not(.kb--zoomed) .kb-key {
+  flex: 0 1 auto;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  font-size: 16px;
+}
+
+/* Grupo ampliado: ocupa a tela toda, teclas enormes. */
+.keyboard.kb--zoomed .kb-group { display: none; }
+.keyboard.kb--zoomed .kb-group--zoomed {
+  display: flex;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  padding: 104px 28px 72px;
+}
+.keyboard.kb--zoomed .kb-group__keys { gap: 18px; }
+.keyboard.kb--zoomed .kb-key {
+  flex: 1 1 180px;
+  max-width: 300px;
+  min-height: clamp(96px, 16vh, 160px);
+  border-radius: 18px;
+  font-size: clamp(36px, 5vw, 64px);
+}
+.keyboard.kb--zoomed .kb-key--wide {
+  flex-basis: 240px;
+  max-width: 380px;
+  font-size: clamp(22px, 2.6vw, 36px);
+}
+
 /* Faixas de status */
 .badge,
 .toast,

@@ -122,9 +122,71 @@ function useActiveTabConnection({ onContentMessage }) {
   return { connection, send, reconnect: connect }
 }
 
-async function runTabAction(action, extra = {}) {
+const isYouTubeVideo = (url) => {
+  try {
+    const { hostname, pathname } = new URL(url)
+    return /(^|\.)youtube\.com$/.test(hostname) && /^\/(watch|shorts|live)/.test(pathname)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Aperta uma tecla "de verdade" na aba, pelo protocolo de depuração do
+ * Chrome. Necessário pra tela cheia: o Chrome só deixa um site entrar em
+ * tela cheia a partir de uma ação física (tecla/clique reais), e eventos
+ * criados por script não contam. Enquanto conectado, o Chrome mostra a faixa
+ * "começou a depurar este navegador" — por isso conecta, aperta e já solta.
+ */
+async function pressRealKey(tabId, key, code, keyCode) {
+  const target = { tabId }
+  await chrome.debugger.attach(target, '1.3')
+  try {
+    const base = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode }
+    await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { ...base, type: 'keyDown', text: key })
+    await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { ...base, type: 'keyUp' })
+  } finally {
+    await chrome.debugger.detach(target).catch(() => {})
+  }
+}
+
+let windowStateBeforeFullscreen = 'normal'
+
+async function runTabAction(action, extra = {}, send = () => {}) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   switch (action) {
+    case 'fullscreen': {
+      if (!tab?.id) return null
+      if (isYouTubeVideo(tab.url)) {
+        // Atalho "f" do YouTube = tela cheia do vídeo. Tira o foco de
+        // qualquer campo antes (com o foco na busca, o "f" seria digitado).
+        send({ type: 'blurField' })
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        try {
+          await pressRealKey(tab.id, 'f', 'KeyF', 70)
+          return null
+        } catch (error) {
+          return `Não consegui ativar a tela cheia do vídeo (${error?.message || error}).`
+        }
+      }
+      // Fora do YouTube: a janela do Chrome inteira em tela cheia.
+      const win = await chrome.windows.get(tab.windowId)
+      if (win.state !== 'fullscreen') windowStateBeforeFullscreen = win.state
+      await chrome.windows.update(tab.windowId, { state: 'fullscreen' })
+      return 'Tela cheia. Diga “sair da tela cheia” para voltar.'
+    }
+    case 'exitFullscreen': {
+      send({ type: 'exitFullscreen' })
+      if (tab?.windowId != null) {
+        const win = await chrome.windows.get(tab.windowId)
+        if (win.state === 'fullscreen') {
+          await chrome.windows.update(tab.windowId, {
+            state: windowStateBeforeFullscreen === 'fullscreen' ? 'normal' : windowStateBeforeFullscreen,
+          })
+        }
+      }
+      return null
+    }
     case 'newTab':
       // A página de nova aba do Chrome não aceita extensões: abre o Google.
       await chrome.tabs.create({ url: 'https://www.google.com' })
@@ -172,7 +234,7 @@ function SidePanel() {
       if (message.type === 'toggleMic') voiceRef.current?.toggle()
       else if (message.type === 'micOn' && !voiceRef.current?.listening) voiceRef.current?.start()
       else if (message.type === 'tab') {
-        runTabAction(message.action).then((text) => text && send({ type: 'toast', text }))
+        runTabAction(message.action, {}, send).then((text) => text && send({ type: 'toast', text }))
       }
     },
   })
@@ -223,7 +285,7 @@ function SidePanel() {
         // Comandos que precisam das abas/do microfone ficam aqui.
         const panelCommand = matchPanelCommand(text)
         if (panelCommand) {
-          runTabAction(panelCommand.action, panelCommand).then(
+          runTabAction(panelCommand.action, panelCommand, send).then(
             (message) => message && send({ type: 'toast', text: message }),
           )
           return
@@ -346,6 +408,7 @@ function SidePanel() {
           <li>“pesquisar <em>receita de bolo</em>” · “abrir youtube”</li>
           <li>“nova aba” · “fechar aba” · “próxima aba” · “aba anterior”</li>
           <li>“voltar” · “avançar” · “rolar para baixo/cima” · “recarregar”</li>
+          <li>“tela cheia” · “sair da tela cheia” (no YouTube, o vídeo)</li>
           <li>Num campo: fale o texto · “apagar” · “apagar tudo” · “desfazer” · “confirmar”</li>
           <li>“cancelar” · “parar” (desliga o microfone)</li>
         </ul>

@@ -44,6 +44,13 @@ export function matchPanelCommand(text) {
   if (/^(recarregar|recarrega|recarregar pagina|atualizar|atualizar pagina|atualiza)$/.test(normalized)) {
     return { action: 'reload' }
   }
+  // "sair" antes de "tela cheia" (as duas contêm "tela cheia").
+  if (/^(sair da tela cheia|sair de tela cheia|sai da tela cheia|tirar tela cheia|tirar da tela cheia|tira da tela cheia|fechar tela cheia|desativar tela cheia|sair do modo tela cheia)$/.test(normalized)) {
+    return { action: 'exitFullscreen' }
+  }
+  if (/^(tela cheia|modo tela cheia|colocar em tela cheia|coloca em tela cheia|deixar em tela cheia|ativar tela cheia|tela inteira|video em tela cheia|ver em tela cheia)$/.test(normalized)) {
+    return { action: 'fullscreen' }
+  }
 
   // "pesquisar receita de bolo" -> busca no Google (o termo mantém acentos).
   if (SEARCH_VERBS.test(text)) {

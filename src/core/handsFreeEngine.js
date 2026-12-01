@@ -180,14 +180,17 @@ export function createHandsFreeEngine({ getCallbacks, emit }) {
     }
 
     // Chacoalhão ("não" com a cabeça) cancela o zoom. Detecção RELATIVA:
-    // idas e voltas rápidas do yaw em torno de onde a cabeça já está. Conta
-    // inversões com amplitude >= SHAKE_SWING e volta rápida
-    // (SHAKE_MAX_SWING_MS); 2 seguidas = chacoalhão. Uma só não basta (olhar
-    // pro lado e voltar), e voltas lentas (ajuste de mira) quebram a sequência.
-    const SHAKE_SWING = 0.16 // rad (~9°)
-    const SHAKE_MAX_SWING_MS = 400
-    const SHAKE_WINDOW_MS = 1200
-    const SHAKE_REVERSALS = 2
+    // idas e voltas do yaw em torno de onde a cabeça já está. Conta
+    // inversões de direção com amplitude >= SHAKE_SWING; inversões seguidas
+    // precisam estar a no máximo SHAKE_MAX_HALF_PERIOD_MS uma da outra (um
+    // "não" de verdade é rápido, ~2–3 idas e voltas por segundo). São
+    // necessárias 3 seguidas (direita-esquerda-direita-esquerda). Calibrado
+    // em simulação pra NÃO disparar com: leitura/vai-e-volta mais lento,
+    // olhar pro lado e voltar, uma única ida-e-volta rápida, ajuste de mira.
+    const SHAKE_SWING = 0.18 // rad (~10°)
+    const SHAKE_MAX_HALF_PERIOD_MS = 330
+    const SHAKE_WINDOW_MS = 1600
+    const SHAKE_REVERSALS = 3
     const samples = state.yawSamples
     samples.push({ value: yaw, t: now })
     while (samples.length && now - samples[0].t > SHAKE_WINDOW_MS) samples.shift()
@@ -195,22 +198,22 @@ export function createHandsFreeEngine({ getCallbacks, emit }) {
       let reversals = 0
       let direction = 0
       let extreme = samples[0].value
-      let extremeT = samples[0].t
+      let lastReversalT = null
       for (let i = 1; i < samples.length; i += 1) {
         const { value, t } = samples[i]
         if (direction >= 0 && value > extreme) {
           extreme = value
-          extremeT = t
           direction = 1
         } else if (direction <= 0 && value < extreme) {
           extreme = value
-          extremeT = t
           direction = -1
         } else if (Math.abs(value - extreme) >= SHAKE_SWING) {
-          reversals = t - extremeT <= SHAKE_MAX_SWING_MS ? reversals + 1 : 0
+          // Inversão lenta demais em relação à anterior recomeça a contagem.
+          const quick = lastReversalT == null || t - lastReversalT <= SHAKE_MAX_HALF_PERIOD_MS
+          reversals = quick ? reversals + 1 : 1
+          lastReversalT = t
           direction = -direction
           extreme = value
-          extremeT = t
         }
       }
       if (reversals >= SHAKE_REVERSALS) {
