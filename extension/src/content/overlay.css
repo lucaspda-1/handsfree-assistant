@@ -1,0 +1,173 @@
+/* Camada da extensão por cima das páginas — vive num shadow DOM, isolada do
+   CSS do site. Não intercepta o mouse, exceto os botões da barra. */
+:host {
+  all: initial;
+  --accent: #38bdf8;
+  --accent-strong: #67e8f9;
+  --danger: #fb7185;
+  --text: #e2e8f0;
+  --panel: rgba(13, 27, 42, 0.94);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+.layer[hidden] { display: none; }
+
+/* Grade 3x2 (nível 1) */
+.grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+}
+.grid[hidden] { display: none; }
+.cell {
+  position: relative;
+  border: 1px dashed rgba(103, 232, 249, 0.25);
+}
+.cell--active {
+  border: 3px solid var(--accent-strong);
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: inset 0 0 40px rgba(34, 211, 238, 0.18);
+}
+.cell__progress {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.cell__progress > div,
+.target-progress > div {
+  height: 100%;
+  background: var(--accent-strong);
+}
+
+/* Quadrante ampliado (nível 2): escurece o resto da tela */
+.quadrant {
+  position: absolute;
+  border: 3px solid var(--accent-strong);
+  border-radius: 10px;
+  box-shadow: 0 0 0 100vmax rgba(2, 8, 18, 0.45);
+}
+.quadrant[hidden] { display: none; }
+
+/* Alvo selecionado */
+.target {
+  position: absolute;
+  border: 3px solid var(--accent-strong);
+  border-radius: 8px;
+  box-shadow: 0 0 0 5px rgba(34, 211, 238, 0.22), 0 0 18px rgba(34, 211, 238, 0.35);
+  transition: left 0.08s ease, top 0.08s ease, width 0.08s ease, height 0.08s ease;
+}
+.target[hidden] { display: none; }
+.target-progress {
+  position: absolute;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.target-progress[hidden] { display: none; }
+
+/* Ponteiro (onde a cabeça aponta) */
+.pointer {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
+}
+.pointer[hidden] { display: none; }
+
+/* Barra da extensão (botões alcançáveis pela cabeça) */
+.toolbar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+.toolbar button,
+.confirm button {
+  min-height: 46px;
+  padding: 0 16px;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: #13263a;
+  color: var(--text);
+  font: 700 15px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  cursor: pointer;
+}
+.toolbar button.on {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Faixas de status */
+.badge,
+.toast,
+.caption {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(90vw, 720px);
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: 600 14px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: center;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.badge { bottom: 16px; }
+.toast { bottom: 64px; border: 2px solid var(--accent); }
+.caption { bottom: 112px; color: #cbd5e1; font-style: italic; }
+.badge[hidden],
+.toast[hidden],
+.caption[hidden] { display: none; }
+
+/* Confirmação (ex.: apagar tudo) — escolhida com a cabeça ou por voz */
+.confirm {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 8, 18, 0.55);
+  pointer-events: auto;
+}
+.confirm[hidden] { display: none; }
+.confirm__box {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  padding: 28px 32px;
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--text);
+  font: 600 16px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: center;
+}
+.confirm__question { margin: 0; font-size: 24px; font-weight: 800; }
+.confirm__hint { margin: 0; color: #94a3b8; font-size: 14px; }
+.confirm__buttons { display: flex; gap: 18px; }
+.confirm__buttons button { min-width: 180px; min-height: 64px; font-size: 18px; }
+.confirm__buttons .danger { border-color: var(--danger); color: var(--danger); }

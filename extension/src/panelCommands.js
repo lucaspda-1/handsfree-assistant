@@ -1,0 +1,69 @@
+import { normalizeSpeech } from '../../src/utils/speech.js'
+
+/**
+ * Comandos de voz tratados pelo PAINEL (precisam da API de abas do Chrome,
+ * que a página não tem). O resto das falas vai pra página.
+ * A frase inteira precisa ser o comando, igual aos comandos do app.
+ */
+
+// Sites por nome ("abrir youtube"). Fora desta lista, só abre se a pessoa
+// falar um endereço com ponto ("abrir g1.com.br"); senão segue como fala
+// normal — evita conflito com "abrir teclado", "abrir calculadora" etc.
+const SITES = {
+  google: 'https://www.google.com',
+  youtube: 'https://www.youtube.com',
+  gmail: 'https://mail.google.com',
+  email: 'https://mail.google.com',
+  wikipedia: 'https://pt.wikipedia.org',
+  whatsapp: 'https://web.whatsapp.com',
+  facebook: 'https://www.facebook.com',
+  instagram: 'https://www.instagram.com',
+  'google maps': 'https://maps.google.com',
+  mapas: 'https://maps.google.com',
+  noticias: 'https://news.google.com',
+}
+
+const SEARCH_VERBS = /^\s*(?:pesquisar|pesquisa|pesquise|buscar|busca|busque|procurar|procura|procure)(?:\s+(?:por|sobre|no google))?\s+/i
+
+export function matchPanelCommand(text) {
+  const normalized = normalizeSpeech(text).replace(/[.,!?]+/g, '')
+  if (!normalized) return null
+
+  if (/^(nova aba|abrir nova aba|abre nova aba|abrir uma nova aba|abrir aba|nova guia)$/.test(normalized)) {
+    return { action: 'newTab' }
+  }
+  if (/^(fechar aba|fecha aba|fechar esta aba|fechar essa aba|fechar guia)$/.test(normalized)) {
+    return { action: 'closeTab' }
+  }
+  if (/^(proxima aba|aba seguinte|proxima guia|trocar de aba|trocar aba|outra aba)$/.test(normalized)) {
+    return { action: 'nextTab' }
+  }
+  if (/^(aba anterior|guia anterior)$/.test(normalized)) {
+    return { action: 'prevTab' }
+  }
+  if (/^(recarregar|recarrega|recarregar pagina|atualizar|atualizar pagina|atualiza)$/.test(normalized)) {
+    return { action: 'reload' }
+  }
+
+  // "pesquisar receita de bolo" -> busca no Google (o termo mantém acentos).
+  if (SEARCH_VERBS.test(text)) {
+    const query = text.replace(SEARCH_VERBS, '').replace(/[.!?]+$/, '').trim()
+    if (query) return { action: 'search', query }
+  }
+
+  // Aqui os pontos importam ("g1.com.br"): só tira pontuação do fim.
+  const withDots = normalizeSpeech(text).replace(/[,!?]+/g, '').replace(/\.+$/, '').trim()
+  const open = withDots.match(/^(?:abrir|abre|ir para|ir pro|ir pra|vai para|entrar no|entrar na|entrar em)(?: o| a)? (.+)$/)
+  if (open) {
+    const name = open[1].trim()
+    if (SITES[name]) return { action: 'open', url: SITES[name] }
+    if (/^[a-z0-9-]+(\s?\.\s?[a-z0-9-]+)+$/.test(name)) {
+      return { action: 'open', url: `https://${name.replace(/\s/g, '')}` }
+    }
+  }
+  if (normalized === 'google') return { action: 'open', url: SITES.google }
+
+  return null
+}
+
+export const searchUrl = (query) => `https://www.google.com/search?q=${encodeURIComponent(query)}`
