@@ -22,6 +22,7 @@ const OPERATORS = { '×': '*', '÷': '/', '−': '-' }
 const CLICKABLE_SELECTOR =
   'button, a, input, textarea, [contenteditable="true"], [role="button"]'
 const MAX_ZOOM_TARGETS = 6
+const TARGET_ACTIVE_CLASS = 'hf-target-active'
 
 function setNativeValue(field, value) {
   const prototype =
@@ -453,6 +454,23 @@ export default function App() {
     })
     return bestIndex
   }, [zoomTargetBoxes, hands.pointer])
+
+  // Em vez de desenhar uma caixa por cima, destaca o elemento real aplicando
+  // uma classe nele mesmo — o contorno acompanha o formato/raio de borda
+  // próprio do elemento, em vez de um retângulo genérico desalinhado.
+  const activeTargetElRef = useRef(null)
+  useEffect(() => {
+    const nextEl = zoomTargetBoxes[selectedTargetIndex]?.el ?? null
+    const prevEl = activeTargetElRef.current
+    if (prevEl && prevEl !== nextEl) prevEl.classList.remove(TARGET_ACTIVE_CLASS)
+    nextEl?.classList.add(TARGET_ACTIVE_CLASS)
+    activeTargetElRef.current = nextEl
+  }, [zoomTargetBoxes, selectedTargetIndex])
+
+  useEffect(
+    () => () => activeTargetElRef.current?.classList.remove(TARGET_ACTIVE_CLASS),
+    [],
+  )
 
   useEffect(() => {
     const onFocusIn = (event) => {

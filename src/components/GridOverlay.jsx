@@ -10,29 +10,27 @@ export default function GridOverlay({
   selectedTargetIndex,
 }) {
   if (level === 1 && targets?.length) {
+    // O destaque do alvo selecionado é aplicado direto no elemento real
+    // (classe hf-target-active, via App.jsx) — aqui só desenhamos a barra
+    // de progresso da piscada, encostada embaixo dele.
+    const active = selectedTargetIndex >= 0 ? targets[selectedTargetIndex] : null
     return (
       <div className="grid-overlay grid-overlay--targets" aria-hidden="true">
-        {targets.map((target, index) => (
+        {active && progress > 0 && (
           <div
-            key={target.key ?? index}
-            className={`target-box ${index === selectedTargetIndex ? 'target-box--active' : ''}`}
+            className="target-progress"
             style={{
-              left: target.box.left,
-              top: target.box.top,
-              width: target.box.width,
-              height: target.box.height,
+              left: active.box.left,
+              top: active.box.top + active.box.height + 6,
+              width: active.box.width,
             }}
           >
-            {index === selectedTargetIndex && progress > 0 && (
-              <div className="target-box__progress">
-                <div
-                  className="target-box__progress-fill"
-                  style={{ width: `${Math.round(progress * 100)}%` }}
-                />
-              </div>
-            )}
+            <div
+              className="target-progress__fill"
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
           </div>
-        ))}
+        )}
         <div className="grid-overlay__badge grid-overlay__badge--floating">
           NÍVEL 2 · olhe pro item e pisque para clicar · dupla piscada/chacoalhão = cancelar
         </div>
