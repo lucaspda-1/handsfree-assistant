@@ -25,7 +25,7 @@ const GROUPS = [
 
 const KEY_LABELS = { ' ': 'Espaço', BACKSPACE: '⌫', ENTER: '↵' }
 
-export default function VirtualKeyboard({ onKey, onClose, showPreview }) {
+export default function VirtualKeyboard({ onKey, onClose, showPreview, activeGroup = -1 }) {
   return (
     <section className="keyboard-panel" aria-label="Teclado virtual">
       <div className="keyboard-panel__header">
@@ -40,7 +40,10 @@ export default function VirtualKeyboard({ onKey, onClose, showPreview }) {
 
       <div className="keyboard-grid">
         {GROUPS.map((group) => (
-          <div className="keyboard-group" key={group.id}>
+          <div
+            className={`keyboard-group ${group.id === activeGroup ? 'keyboard-group--active' : ''}`}
+            key={group.id}
+          >
             <div className="keyboard-group__keys">
               {group.keys.map((key) => (
                 <button

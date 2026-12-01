@@ -708,6 +708,7 @@ export default function App() {
               onKey={handleKeyboardKey}
               onClose={() => setKeyboardVisible(false)}
               showPreview={hands.level === 0}
+              activeGroup={hands.level === 0 ? hands.selectedIndex : -1}
             />
           ) : (
             currentPanel

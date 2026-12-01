@@ -338,6 +338,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   border-radius: 16px;
   background: transparent;
   overflow: hidden;
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+/* Destaque do grupo ativo definido pelo próprio teclado (não depende só do
+   overlay genérico de quadrantes) — mesmo visual usado em todo o app pro
+   item selecionado. */
+.keyboard-group--active {
+  border-color: var(--accent-strong);
+  box-shadow: inset 0 0 28px rgba(34, 211, 238, .2), 0 0 22px rgba(34, 211, 238, .22);
 }
 .keyboard-group__keys {
   position: absolute;
