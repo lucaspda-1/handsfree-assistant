@@ -162,10 +162,26 @@ function main() {
   addEventListener('scroll', () => { targetsDirty = true }, { passive: true, capture: true })
   addEventListener('resize', () => { targetsDirty = true })
 
+  // Sites como o Google às vezes RECRIAM a caixa de texto depois de uma
+  // edição; a referência antiga sai da página e os comandos seguintes
+  // ("apagar" de novo) não achavam campo. Procura a substituta pelo id/nome.
+  const findReplacement = (old) => {
+    if (!old) return null
+    const byId = old.id ? document.getElementById(old.id) : null
+    if (isEditable(byId)) return byId
+    if (old.name) {
+      const byName = document.querySelector(`${old.tagName.toLowerCase()}[name="${CSS.escape(old.name)}"]`)
+      if (isEditable(byName)) return byName
+    }
+    return null
+  }
   const currentField = () => {
     const active = document.activeElement
     if (isEditable(active)) return active
-    return lastField?.isConnected ? lastField : null
+    if (lastField?.isConnected) return lastField
+    const replacement = findReplacement(lastField)
+    if (replacement) lastField = replacement
+    return replacement
   }
 
   // ------------------------------------------------------------------ avisos
@@ -289,7 +305,8 @@ function main() {
 
   /** Tecla do teclado da página. Devolve true pra manter o zoom do grupo. */
   function typeKey(key) {
-    const field = keyboardField?.isConnected ? keyboardField : currentField()
+    if (keyboardField && !keyboardField.isConnected) keyboardField = findReplacement(keyboardField)
+    const field = keyboardField ?? currentField()
     if (!field) {
       toast('O campo de texto não está mais na página.')
       closeKeyboard()
@@ -392,8 +409,12 @@ function main() {
           return true
         }
         pushUndo(field)
-        if (type === 'DELETE_WORD') deleteLastWord(field)
-        else deleteBackward(field)
+        if (type === 'DELETE_WORD') {
+          const removed = deleteLastWord(field)
+          toast(removed ? `Apagado: “${removed}”` : 'Não há nada para apagar.')
+        } else {
+          deleteBackward(field)
+        }
         return true
       case 'CLEAR_ALL':
         openConfirm()
@@ -580,7 +601,8 @@ function main() {
 
     // Prévia do texto no teclado (só o final, que é onde a tecla entra).
     if (keyboardOpen) {
-      const field = keyboardField?.isConnected ? keyboardField : null
+      if (keyboardField && !keyboardField.isConnected) keyboardField = findReplacement(keyboardField)
+      const field = keyboardField
       const text = field ? getText(field) : ''
       const tail = text.length > 120 ? `…${text.slice(-120)}` : text
       if (ui.keyboardText.textContent !== tail) ui.keyboardText.textContent = tail

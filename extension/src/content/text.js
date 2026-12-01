@@ -66,62 +66,75 @@ export function setText(el, value) {
   setNativeValue(el, value)
 }
 
+// Todas as edições abaixo usam execCommand primeiro (o site "vê" uma
+// digitação de verdade) e CONFEREM o resultado: execCommand às vezes
+// devolve true sem mudar nada (ex.: campo sem foco de verdade), e confiar
+// nesse "true" fazia o 2º "apagar" não apagar nada. Se o texto não ficou
+// como esperado, usa o setter nativo + evento input.
+
 /** Acrescenta texto no fim, com espaço quando precisa. */
 export function appendText(el, text) {
   const current = getText(el)
   const needsSpace = current && !/\s$/.test(current) && !/^[\s,.;:!?)]/.test(text)
-  const insertion = `${needsSpace ? ' ' : ''}${text}`
+  const expected = current + (needsSpace ? ' ' : '') + text
   caretToEnd(el)
   try {
-    if (document.execCommand('insertText', false, insertion)) return
+    document.execCommand('insertText', false, expected.slice(current.length))
+    if (getText(el) === expected) return
   } catch {
     // segue pro fallback
   }
-  if (!el.isContentEditable) setNativeValue(el, current + insertion)
+  if (!el.isContentEditable) setNativeValue(el, expected)
 }
 
 /** Tecla do teclado virtual: insere exatamente o texto, sem espaço extra. */
 export function insertText(el, text) {
+  const expected = getText(el) + text
   caretToEnd(el)
   try {
-    if (document.execCommand('insertText', false, text)) return
+    document.execCommand('insertText', false, text)
+    if (getText(el) === expected) return
   } catch {
     // segue pro fallback
   }
-  if (!el.isContentEditable) setNativeValue(el, getText(el) + text)
+  if (!el.isContentEditable) setNativeValue(el, expected)
 }
 
-/** ⌫ do teclado virtual: apaga o último caractere. */
-export function deleteBackward(el) {
-  const before = getText(el)
+/** Apaga de trás pra frente até o texto ficar igual a `keep`. */
+function deleteBackTo(el, keep) {
+  let remaining = getText(el).length - keep.length
+  if (remaining <= 0) return
   caretToEnd(el)
   try {
-    document.execCommand('delete', false)
-    if (getText(el) !== before || !before) return
-  } catch {
-    // segue pro fallback
-  }
-  if (!el.isContentEditable) setNativeValue(el, before.slice(0, -1))
-}
-
-/**
- * "apagar" por voz: remove só a última palavra, apagando de trás pra frente
- * (nada de selecionar tudo e reescrever, que em alguns sites apagava o
- * campo inteiro).
- */
-export function deleteLastWord(el) {
-  const text = getText(el)
-  const keep = text.replace(/\s+$/, '').replace(/\S+$/, '')
-  let count = text.length - keep.length
-  if (count <= 0) return
-  caretToEnd(el)
-  try {
-    while (count > 0 && document.execCommand('delete', false)) count -= 1
-    if (count === 0) return
+    // Limite de segurança: nunca mais tentativas do que caracteres a apagar.
+    for (let tries = remaining; tries > 0 && getText(el).length > keep.length; tries -= 1) {
+      document.execCommand('delete', false)
+    }
+    if (getText(el) === keep) return
   } catch {
     // segue pro fallback
   }
   if (!el.isContentEditable) setNativeValue(el, keep)
+}
+
+/** ⌫ do teclado virtual / "apagar letra": apaga o último caractere. */
+export function deleteBackward(el) {
+  const text = getText(el)
+  if (text) deleteBackTo(el, text.slice(0, -1))
+}
+
+/**
+ * "apagar" por voz: remove só a última palavra (e os espaços depois dela),
+ * apagando de trás pra frente — nada de selecionar tudo e reescrever, que
+ * em alguns sites limpava o campo inteiro. Devolve a palavra apagada.
+ */
+export function deleteLastWord(el) {
+  const text = getText(el)
+  const trimmed = text.replace(/\s+$/, '')
+  const keep = trimmed.replace(/\S+$/, '')
+  const removed = trimmed.slice(keep.length)
+  if (text.length > keep.length) deleteBackTo(el, keep)
+  return removed
 }
 
 /**
