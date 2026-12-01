@@ -105,6 +105,26 @@ export function deleteBackward(el) {
 }
 
 /**
+ * "apagar" por voz: remove só a última palavra, apagando de trás pra frente
+ * (nada de selecionar tudo e reescrever, que em alguns sites apagava o
+ * campo inteiro).
+ */
+export function deleteLastWord(el) {
+  const text = getText(el)
+  const keep = text.replace(/\s+$/, '').replace(/\S+$/, '')
+  let count = text.length - keep.length
+  if (count <= 0) return
+  caretToEnd(el)
+  try {
+    while (count > 0 && document.execCommand('delete', false)) count -= 1
+    if (count === 0) return
+  } catch {
+    // segue pro fallback
+  }
+  if (!el.isContentEditable) setNativeValue(el, keep)
+}
+
+/**
  * "Enter" no campo: envia o formulário (ex.: busca do Google) ou, se não
  * houver formulário, simula a tecla Enter pro site tratar.
  */

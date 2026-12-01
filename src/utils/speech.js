@@ -54,7 +54,9 @@ export function matchCalcCommand(text) {
  */
 export function matchConfirmation(text) {
   const normalized = normalizeSpeech(text).replace(/[.,!?]+/g, '')
-  if (/^(sim|pode apagar|pode|apagar|apaga|confirmar|confirma|confirmo|isso)$/.test(normalized)) {
+  // "apagar"/"apaga" sozinhos NÃO são "sim": são o comando de apagar a
+  // última palavra, e confundir os dois apagava o texto inteiro.
+  if (/^(sim|pode apagar|pode|confirmar|confirma|confirmo|isso|sim apagar|sim apaga tudo)$/.test(normalized)) {
     return 'yes'
   }
   if (/^(nao|nao apagar|manter|mantem|cancelar|cancela|deixa)$/.test(normalized)) {

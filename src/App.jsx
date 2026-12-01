@@ -494,9 +494,8 @@ export default function App() {
     showToast('Texto apagado. Diga "desfazer" se foi engano.')
   }, [ensureTypingField, showToast, updateExpression, writeField])
 
-  // Fechar o teclado descarta uma confirmação pendente. (Sair do zoom não:
-  // o grupo continua mostrando "Apagar tudo?" e só apaga com um "Sim"
-  // explícito, então não há risco de apagar por engano.)
+  // Fechar o teclado (ou sair do zoom, mais abaixo) descarta uma
+  // confirmação pendente.
   useEffect(() => {
     if (!keyboardVisible) setClearPending(false)
   }, [keyboardVisible])
@@ -671,6 +670,13 @@ export default function App() {
     onScrollControl: (direction) => scrollPage(direction === 'up' ? -1 : 1),
   })
   handsRef.current = hands
+
+  // Saiu do zoom sem responder a pergunta do LIMPAR: descarta. Antes ela
+  // ficava pendente sem a pessoa perceber, e uma resposta solta depois
+  // (por voz) apagava o texto inteiro.
+  useEffect(() => {
+    if (hands.level === 0) setClearPending(false)
+  }, [hands.level])
 
   // Nível 2: em vez de uma subgrade genérica de 6 retângulos iguais,
   // escaneia o quadrante escolhido em busca de elementos clicáveis reais e

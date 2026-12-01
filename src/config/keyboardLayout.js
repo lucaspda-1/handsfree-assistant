@@ -3,12 +3,14 @@
  * Compartilhada pelo app (VirtualKeyboard.jsx) e pela extensão do Chrome
  * (teclado dentro das páginas). As letras são digitadas em minúsculo.
  */
+// Todo grupo tem um ⌫ (BACKSPACE): errou uma letra, apaga ali mesmo, sem
+// precisar sair do zoom e ir até o grupo dos números.
 export const KEYBOARD_GROUPS = [
-  { id: 0, label: 'A – E', keys: ['a', 'b', 'c', 'd', 'e'] },
-  { id: 1, label: 'F – J', keys: ['f', 'g', 'h', 'i', 'j'] },
-  { id: 2, label: 'K – O', keys: ['k', 'l', 'm', 'n', 'o'] },
-  { id: 3, label: 'P – T', keys: ['p', 'q', 'r', 's', 't'] },
-  { id: 4, label: 'U – Z', keys: ['u', 'v', 'w', 'x', 'y', 'z'] },
+  { id: 0, label: 'A – E', keys: ['a', 'b', 'c', 'd', 'e', 'BACKSPACE'] },
+  { id: 1, label: 'F – J', keys: ['f', 'g', 'h', 'i', 'j', 'BACKSPACE'] },
+  { id: 2, label: 'K – O', keys: ['k', 'l', 'm', 'n', 'o', 'BACKSPACE'] },
+  { id: 3, label: 'P – T', keys: ['p', 'q', 'r', 's', 't', 'BACKSPACE'] },
+  { id: 4, label: 'U – Z', keys: ['u', 'v', 'w', 'x', 'y', 'z', 'BACKSPACE'] },
   {
     id: 5,
     label: 'Números · espaço · apagar · confirmar',

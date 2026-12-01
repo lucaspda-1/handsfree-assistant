@@ -12,7 +12,6 @@ import {
   applySpokenPunctuation,
   matchConfirmation,
   matchVoiceCommand,
-  removeLastWord,
 } from '../../../src/utils/speech'
 import { KEY_LABELS, KEYBOARD_GROUPS, KEYS_THAT_CLOSE_ZOOM } from '../../../src/config/keyboardLayout'
 import styles from './overlay.css?raw'
@@ -20,6 +19,7 @@ import { pickTarget, refreshTargets, scanTargets, targetsFromElements } from './
 import {
   appendText,
   deleteBackward,
+  deleteLastWord,
   getText,
   insertText,
   isEditable,
@@ -392,10 +392,8 @@ function main() {
           return true
         }
         pushUndo(field)
-        setText(
-          field,
-          type === 'DELETE_WORD' ? removeLastWord(getText(field)) : getText(field).slice(0, -1),
-        )
+        if (type === 'DELETE_WORD') deleteLastWord(field)
+        else deleteBackward(field)
         return true
       case 'CLEAR_ALL':
         openConfirm()
