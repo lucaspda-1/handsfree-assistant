@@ -29,7 +29,7 @@ python3 -m venv .venv
 - `main` — estado original do Lucas, bem mais limitado que as outras.
 - `fix/voice-recognition-restart` — correções de piscada/voz/zoom em cima da `main`.
 - `test/head-navigation-zoom` — em cima da anterior + rolagem por inclinação (do Lucas) + ajustes meus.
-- **`feature/virtual-keyboard`** (branch atual, a mais completa) — tudo acima + teclado virtual em 2 níveis. **Use esta branch como ponto de partida.**
+- **`feature/virtual-keyboard`** (branch atual, a mais completa) — tudo acima + teclado virtual em 2 níveis, comandos de voz de edição, calculadora por voz com mira direta. **Use esta branch como ponto de partida.**
 
 Antes de decidir por onde continuar, rodar `git log --oneline --all --graph` pra confirmar que esse resumo ainda bate (pode ter mudado desde a última sessão).
 
@@ -44,10 +44,10 @@ Antes de decidir por onde continuar, rodar `git log --oneline --all --graph` pra
 
 ## Pontos de atenção / não testados ainda
 
-- **Teclado virtual nunca foi testado de ponta a ponta com piscada real** — só validado visualmente (DOM, destaque, zoom) e via câmera ao vivo reagindo à cabeça, nunca um clique completo confirmado do início ao fim.
+- Teclado virtual, comandos de voz, calculadora por voz e mira direta na calculadora foram testados pelo usuário com câmera/microfone reais (sessão de 2026-12-01). Ainda sem teste formal: zoom em página longa rolada no navegador e o "não" com a cabeça em câmeras com FPS baixo.
 - **Comportamento da voz após queda de rede** (`src/hooks/useVoice.js`, erro `network` no `onerror`) — foi pedido pro usuário testar manualmente, resultado não documentado aqui.
-- Sem calibração guiada, sem suavização de cursor (só zona morta), sem botão de pausar o rastreamento — ver `RELATORIO-TECNICO.md` se existir, ou pedir pra gerar de novo (seção 3 do relatório lista tudo isso com `[NÃO IMPLEMENTADO]`/`[PARCIAL]`).
-- Reconhecimento de voz (`VOICE_ENGINE=WEB_SPEECH`, padrão) usa a Web Speech API do navegador — em Chrome, isso envia o áudio pros servidores da Google. A imagem da webcam nunca sai do dispositivo (só processamento local), mas o áudio pode sair.
+- Sem calibração guiada nem botão de recentralizar a mira (o centro assume cabeça reta pra câmera), sem botão de pausar o rastreamento. O cursor já tem zona morta contínua + suavização (`useHandsFree.js`) — ver `RELATORIO-TECNICO.md` se existir (pode estar desatualizado nisso).
+- Reconhecimento de voz (`VOICE_ENGINE=WEB_SPEECH`, padrão) usa a Web Speech API do navegador — em Chrome, isso envia o áudio pros servidores da Google. A imagem da webcam nunca sai do dispositivo (só processamento local), mas o áudio pode sair. O microfone **não** liga sozinho: botão "Trocar para microfone" no topo da área de trabalho ou "Ditar" no teclado.
 
 ## Convenções desta sessão
 

@@ -32,9 +32,12 @@ const EMPTY_METRICS = {
  * cancela o zoom. Não há mais dupla piscada: ela era confundida com a
  * piscada de seleção logo depois de entrar no zoom.
  */
-export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
-  const callbacks = useRef({ onActivate, onCancel, onScrollControl })
-  callbacks.current = { onActivate, onCancel, onScrollControl }
+export function useHandsFree({ onActivate, onCancel, onScrollControl, directMode = false } = {}) {
+  // directMode: sem quadrantes nem zoom — a piscada no nível 0 já clica no
+  // alvo mais próximo do ponteiro (usado na calculadora, cujas teclas são
+  // grandes o bastante pra mirar direto).
+  const callbacks = useRef({ onActivate, onCancel, onScrollControl, directMode })
+  callbacks.current = { onActivate, onCancel, onScrollControl, directMode }
 
   const state = useRef({
     pointer: { x: 0.5, y: 0.5 },
@@ -45,6 +48,8 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
     closedAt: 0,
     closed: false,
     awaitingOpen: false,
+    smoothYaw: null,
+    smoothPitch: null,
     cooldownUntil: 0,
     yawSamples: [],
     shakeCooldownUntil: 0,
@@ -100,11 +105,41 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
     if (hadZoom) callbacks.current.onCancel?.()
   }, [publish])
 
+  // Entra direto no zoom de um quadrante, sem piscada (ex.: a confirmação do
+  // "apagar tudo" por voz abre o grupo da pergunta no teclado). Se já estiver
+  // nesse mesmo quadrante, não faz nada (evita re-medir à toa).
+  const zoomTo = useCallback(
+    (col, row) => {
+      const current = state.current
+      const x = col / 3
+      const y = row / 2
+      if (current.level === 1 && current.zoomRect?.x === x && current.zoomRect?.y === y) return
+      current.level = 1
+      current.zone = 'content'
+      current.yawSamples = []
+      current.zoomRect = { x, y, w: 1 / 3, h: 1 / 2 }
+      current.pointer = { x: x + 1 / 6, y: y + 1 / 4 }
+      publish({
+        level: 1,
+        zone: 'content',
+        zoomRect: current.zoomRect,
+        pointer: current.pointer,
+        progress: 0,
+      })
+    },
+    [publish],
+  )
+
   const completeBlink = useCallback(
     (col, row) => {
       const current = state.current
 
       if (current.zone === 'topbar' || current.zone === 'bottombar') {
+        return
+      }
+
+      if (current.level === 0 && callbacks.current.directMode) {
+        callbacks.current.onActivate?.({ x: current.pointer.x, y: current.pointer.y })
         return
       }
 
@@ -188,24 +223,45 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
         }
       }
 
-      if (Math.abs(yaw) > deadzone || Math.abs(pitch) > deadzone) {
-        // A compressão pelo tamanho do retângulo (rect.w/rect.h, abaixo) já
-        // dá a precisão fina esperada do zoom: a mesma amplitude de
-        // movimento da cabeça usada no nível 1 cobre o subquadrante inteiro,
-        // que é visualmente menor. Um ganho extra aqui dobraria a redução de
-        // sensibilidade e travaria o cursor dentro do zoom.
-        let x = clamp01(0.5 + yaw * config.HEAD_SENSITIVITY_X)
-        let y =
-          current.zone !== 'content'
-            ? 0.5
-            : clamp01(0.5 - pitch * config.HEAD_SENSITIVITY_Y)
-        if (current.level === 1 && current.zoomRect) {
-          const rect = current.zoomRect
-          x = clamp01(rect.x + x * rect.w)
-          y = clamp01(rect.y + y * rect.h)
-        }
-        current.pointer = { x, y }
+      // Suavização leve (média móvel exponencial) só pro cursor: tira a
+      // tremedeira da câmera sem atrasar perceptivelmente (~100 ms a 30 fps).
+      // Zona de rolagem e chacoalhão continuam usando o valor cru.
+      const SMOOTHING = 0.35
+      current.smoothYaw =
+        current.smoothYaw == null ? yaw : current.smoothYaw + (yaw - current.smoothYaw) * SMOOTHING
+      current.smoothPitch =
+        current.smoothPitch == null
+          ? pitch
+          : current.smoothPitch + (pitch - current.smoothPitch) * SMOOTHING
+
+      // Zona morta CONTÍNUA, por eixo: dentro dela o eixo fica no centro; fora
+      // dela o cursor parte do centro, sem salto. (A versão anterior
+      // congelava o cursor onde estava quando a cabeça ficava reta e, ao sair
+      // da zona morta, já pulava ~12% pra longe do centro — o meio da tela,
+      // ex.: a tecla 6 da calculadora, ficava inalcançável.) O ganho é
+      // compensado pra borda da tela continuar no mesmo ângulo de antes.
+      const axis = (value, sensitivity) => {
+        const reach = 0.5 / sensitivity // ângulo que leva o eixo até a borda
+        const magnitude = Math.max(0, Math.abs(value) - deadzone)
+        const gain = reach > deadzone ? reach / (reach - deadzone) : 1
+        return Math.sign(value) * magnitude * gain * sensitivity
       }
+      // A compressão pelo tamanho do retângulo (rect.w/rect.h, abaixo) já dá
+      // a precisão fina esperada do zoom: a mesma amplitude de movimento da
+      // cabeça usada no nível 1 cobre o subquadrante inteiro, que é
+      // visualmente menor. Um ganho extra aqui dobraria a redução de
+      // sensibilidade e travaria o cursor dentro do zoom.
+      let x = clamp01(0.5 + axis(current.smoothYaw, config.HEAD_SENSITIVITY_X))
+      let y =
+        current.zone !== 'content'
+          ? 0.5
+          : clamp01(0.5 - axis(current.smoothPitch, config.HEAD_SENSITIVITY_Y))
+      if (current.level === 1 && current.zoomRect) {
+        const rect = current.zoomRect
+        x = clamp01(rect.x + x * rect.w)
+        y = clamp01(rect.y + y * rect.h)
+      }
+      current.pointer = { x, y }
 
       // Dentro do zoom (nível 1), o cursor fica restrito a 1/3 x 1/2 da
       // tela (o zoomRect), então col/row precisam ser calculados em relação
@@ -370,5 +426,6 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
     ...tracking,
     ...view,
     cancelZoom,
+    zoomTo,
   }
 }

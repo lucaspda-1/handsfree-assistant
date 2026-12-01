@@ -3,8 +3,23 @@ import config from './config/env'
 import { ARTICLES, HOME_PAGE, resolveAddress } from './data/pages'
 import { useHandsFree } from './hooks/useHandsFree'
 import { useVoice } from './hooks/useVoice'
-import { evaluateExpression, formatResult } from './utils/math'
-import { matchVoiceCommand, removeLastWord, speechToMath } from './utils/speech'
+import {
+  endsWithOperator,
+  evaluateExpression,
+  formatResult,
+  mathBackspace,
+  mathRemoveLastToken,
+  prettyMath,
+} from './utils/math'
+import {
+  applySpokenPunctuation,
+  matchCalcCommand,
+  matchConfirmation,
+  matchVoiceCommand,
+  removeLastWord,
+  speechToMath,
+  tidyDictation,
+} from './utils/speech'
 import BrowserPanel from './components/BrowserPanel'
 import CalculatorPanel from './components/CalculatorPanel'
 import CalibrationPanel from './components/CalibrationPanel'
@@ -27,6 +42,11 @@ const CLICKABLE_SELECTOR =
 // inalcançável.
 const MAX_ZOOM_TARGETS = 16
 const TARGET_ACTIVE_CLASS = 'hf-target-active'
+// Quantas edições o comando de voz "desfazer" consegue voltar.
+const MAX_UNDO = 50
+
+// Junta pedaços de ditado (base + frases finais + trecho provisório).
+const joinDictation = (...parts) => tidyDictation(parts.filter(Boolean).join(' '))
 
 function setNativeValue(field, value) {
   const prototype =
@@ -71,16 +91,31 @@ export default function App() {
   const historyIndexRef = useRef(0)
   const toastTimer = useRef(0)
   const executeCommandRef = useRef(() => {})
+  // Pilha do "desfazer": valores anteriores do campo, por id do campo.
+  const undoStackRef = useRef([])
+  // ensureTypingField é declarado depois de handleTranscript; o ditado usa
+  // por esta ref.
+  const ensureTypingFieldRef = useRef(() => null)
+  const clearPendingRef = useRef(false)
   const handsRef = useRef(null)
   const voiceRef = useRef(null)
   const zoomTargetsRef = useRef([])
   zoomTargetsRef.current = zoomTargets
+  // Modo direto (calculadora): alvos medidos sem zoom, mira direta.
+  const [directTargets, setDirectTargets] = useState([])
+  const directMode = activeTab === 'calc' && !keyboardVisible
   zoomGeomRef.current = zoomGeom
+  clearPendingRef.current = clearPending
 
   historyRef.current = history
 
   const activateTab = useCallback((tabId) => {
     setActiveTab(tabId)
+    // O painel novo precisa ficar visível: com o teclado aberto ele ficaria
+    // escondido atrás dele (ex.: dizer "calculadora" com o teclado na tela
+    // parecia não fazer nada), e um zoom aberto apontaria pro painel antigo.
+    setKeyboardVisible(false)
+    handsRef.current?.cancelZoom?.()
     window.setTimeout(() => {
       const field = document.getElementById(TAB_FIELDS[tabId])
       if (!field) return
@@ -172,10 +207,16 @@ export default function App() {
     }
   }, [])
 
+  // A conta é guardada já na forma de exibição ("25 × 10"). Enquanto ela
+  // termina num operador ("25 ×"), o resultado mostra o da parte completa,
+  // em vez de "—".
   const updateExpression = useCallback(
     (next) => {
-      setExpression(next)
-      evaluate(next)
+      const pretty = prettyMath(next)
+      setExpression(pretty)
+      const complete = pretty.replace(/[\s×÷+−^(]+$/, '')
+      if (complete) evaluate(complete)
+      else setResult('0')
     },
     [evaluate],
   )
@@ -187,6 +228,20 @@ export default function App() {
     },
     [expression, updateExpression],
   )
+
+  // Toda edição de texto (tecla, comando, ditado) passa por aqui: guarda o
+  // valor anterior pro "desfazer" e realinha a base do ditado com o campo.
+  const writeField = useCallback((field, next, { undo = true } = {}) => {
+    const previous = field.value ?? ''
+    if (previous === next) return
+    if (undo) {
+      undoStackRef.current.push({ id: field.id, value: previous })
+      if (undoStackRef.current.length > MAX_UNDO) undoStackRef.current.shift()
+    }
+    setNativeValue(field, next)
+    baseTextRef.current = next
+    finalTextRef.current = ''
+  }, [])
 
   const executeCommand = useCallback(
     (type) => {
@@ -204,12 +259,10 @@ export default function App() {
           break
         case 'DELETE_WORD':
           if (field?.id === 'calc-input') {
-            updateExpression(expression.slice(0, -1))
+            // "apagar" na calculadora tira o último número/operador inteiro.
+            updateExpression(mathRemoveLastToken(expression))
           } else if (field && document.contains(field)) {
-            const next = removeLastWord(field.value ?? '')
-            setNativeValue(field, next)
-            baseTextRef.current = next
-            finalTextRef.current = ''
+            writeField(field, removeLastWord(field.value ?? ''))
           }
           break
         case 'CONFIRM':
@@ -218,8 +271,7 @@ export default function App() {
           } else if (field?.id === 'calc-input') {
             evaluate(expression)
           } else if (field) {
-            setNativeValue(field, `${field.value ?? ''}\n`)
-            baseTextRef.current = `${baseTextRef.current}\n`
+            writeField(field, `${field.value ?? ''}\n`)
           }
           break
         case 'CANCEL':
@@ -259,9 +311,9 @@ export default function App() {
       scrollPage,
       showToast,
       updateExpression,
+      writeField,
     ],
   )
-  executeCommandRef.current = executeCommand
 
   const prepareDictation = useCallback((field) => {
     focusedFieldRef.current = field
@@ -271,39 +323,113 @@ export default function App() {
 
   const handleTranscript = useCallback(
     (text, isFinal) => {
-      const command = isFinal ? matchVoiceCommand(text, config.VOICE_ENGINE) : null
+      // Enquanto a pessoa fala, o trecho provisório já aparece no campo. Se a
+      // frase final for um comando, esse trecho (ex.: a própria palavra
+      // "apagar") precisa sair ANTES de o comando rodar — senão o "apagar"
+      // apagaria a si mesmo em vez da palavra anterior.
+      const runVoiceCommand = (type) => {
+        const field = focusedFieldRef.current
+        if (field && document.contains(field) && field.id !== 'calc-input') {
+          const committed = joinDictation(baseTextRef.current, finalTextRef.current)
+          if ((field.value ?? '') !== committed) setNativeValue(field, committed)
+        }
+        executeCommandRef.current(type)
+      }
+
+      // Com um "apagar tudo" aguardando confirmação, "sim"/"não" respondem
+      // a pergunta em vez de virar texto ou outro comando.
+      if (isFinal && clearPendingRef.current) {
+        const answer = matchConfirmation(text)
+        if (answer) {
+          runVoiceCommand(answer === 'yes' ? 'CLEAR_CONFIRM' : 'CLEAR_CANCEL')
+          return
+        }
+      }
+
+      const command = isFinal ? matchVoiceCommand(text) : null
       if (command) {
-        executeCommandRef.current(command.type)
+        runVoiceCommand(command.type)
         return
       }
 
-      const field = focusedFieldRef.current
-      if (!field || !document.contains(field)) {
-        return
-      }
+      // Mesmo destino do teclado virtual: o último campo focado ou, se ele
+      // saiu da tela (trocou de aba), o campo principal da aba ativa.
+      const field = ensureTypingFieldRef.current()
+      if (!field) return
 
       if (field.id === 'calc-input') {
         if (!isFinal) return
-        const math = speechToMath(text)
-        if (math) {
-          updateExpression(math)
-          showToast(`Conta entendida: ${math}`)
-        } else {
-          updateExpression(`${expression}${text}`)
+        if (matchCalcCommand(text) === 'EQUALS') {
+          runVoiceCommand('CONFIRM')
+          return
         }
+        const math = speechToMath(text)
+        if (!math) {
+          // Nunca joga texto solto dentro da conta.
+          showToast(`Não entendi a conta: “${text}”`)
+          return
+        }
+        // "mais cinco" continua a conta atual; um número depois de um
+        // operador ("25 vezes" ... "dez") completa; qualquer outra conta
+        // falada começa uma conta nova.
+        const continues = /^[+\-*/^%)]/.test(math) || (expression && endsWithOperator(expression))
+        const next = continues ? `${expression} ${math}` : math
+        updateExpression(next)
+        showToast(`Conta: ${prettyMath(next)}`)
         return
       }
 
+      // Pontuação falada ("vírgula", "ponto final", "nova linha"...).
+      const spoken = applySpokenPunctuation(text)
+      const join = joinDictation
       if (isFinal) {
-        finalTextRef.current = `${finalTextRef.current} ${text}`.trim()
+        // Ponto de "desfazer": o texto como estava antes desta frase.
+        undoStackRef.current.push({
+          id: field.id,
+          value: join(baseTextRef.current, finalTextRef.current),
+        })
+        if (undoStackRef.current.length > MAX_UNDO) undoStackRef.current.shift()
+        finalTextRef.current = join(finalTextRef.current, spoken)
       }
-      const composed = [baseTextRef.current, finalTextRef.current, isFinal ? '' : text]
-        .filter(Boolean)
-        .join(' ')
-      setNativeValue(field, composed)
+      setNativeValue(field, join(baseTextRef.current, finalTextRef.current, isFinal ? '' : spoken))
     },
     [expression, showToast, updateExpression],
   )
+
+  // Campo que recebe teclado virtual e ditado: o último campo focado, ou,
+  // se ele não estiver mais na tela (ex.: trocou de aba), o campo principal
+  // da aba ativa.
+  const ensureTypingField = useCallback(() => {
+    const current = focusedFieldRef.current
+    if (current && document.contains(current)) return current
+    const field = document.getElementById(TAB_FIELDS[activeTab])
+    if (field) prepareDictation(field)
+    return field
+  }, [activeTab, prepareDictation])
+  ensureTypingFieldRef.current = ensureTypingField
+
+  // Pergunta "Apagar todo o texto?" sempre do mesmo jeito, venha da tecla
+  // LIMPAR ou do comando de voz: abre o teclado (se fechado) e amplia o grupo
+  // onde fica o LIMPAR (quadrante de baixo à direita), que troca as teclas
+  // pela pergunta. Responde-se com piscada ou dizendo "sim"/"não".
+  const askClearConfirmation = useCallback(() => {
+    const field = ensureTypingField()
+    if (!field) {
+      showToast('Nenhum campo de texto disponível nesta aba.')
+      return
+    }
+    // Na calculadora zerar é barato e reversível na hora (é só falar a conta
+    // de novo): zera direto, sem abrir o teclado com a pergunta.
+    if (field.id === 'calc-input') {
+      updateExpression('')
+      setResult('0')
+      showToast('Calculadora zerada.')
+      return
+    }
+    setKeyboardVisible(true)
+    setClearPending(true)
+    handsRef.current?.zoomTo?.(2, 1)
+  }, [ensureTypingField, showToast, updateExpression])
 
   // Teclado virtual: cada tecla digita direto no campo que estava focado
   // antes de abrir o teclado (mesmo alvo que a ditação por voz usa). O
@@ -312,14 +438,10 @@ export default function App() {
   // trocou de aba), usa o campo principal da aba ativa.
   const handleKeyboardKey = useCallback(
     (key) => {
-      let field = focusedFieldRef.current
-      if (!field || !document.contains(field)) {
-        field = document.getElementById(TAB_FIELDS[activeTab])
-        if (!field) {
-          showToast('Nenhum campo de texto disponível nesta aba.')
-          return
-        }
-        prepareDictation(field)
+      const field = ensureTypingField()
+      if (!field) {
+        showToast('Nenhum campo de texto disponível nesta aba.')
+        return
       }
 
       if (key === 'ENTER') {
@@ -330,48 +452,47 @@ export default function App() {
       // LIMPAR não apaga direto: troca as teclas do grupo por uma pergunta
       // de confirmação (ver clearTypedText / VirtualKeyboard).
       if (key === 'CLEAR') {
-        setClearPending(true)
+        askClearConfirmation()
         return
       }
 
       if (field.id === 'calc-input') {
         if (key === 'BACKSPACE') {
-          updateExpression(expression.slice(0, -1))
+          updateExpression(mathBackspace(expression))
         } else if (key !== ' ') {
           handleCalcKey(key)
         }
         return
       }
 
-      const char = key === 'BACKSPACE' ? '' : key
-      const next =
-        key === 'BACKSPACE' ? (field.value ?? '').slice(0, -1) : `${field.value ?? ''}${char}`
-      setNativeValue(field, next)
-      baseTextRef.current = next
-      finalTextRef.current = ''
+      const value = field.value ?? ''
+      writeField(field, key === 'BACKSPACE' ? value.slice(0, -1) : `${value}${key}`)
     },
-    [activeTab, expression, handleCalcKey, prepareDictation, showToast, updateExpression],
+    [
+      askClearConfirmation,
+      ensureTypingField,
+      expression,
+      handleCalcKey,
+      showToast,
+      updateExpression,
+      writeField,
+    ],
   )
 
   // Confirmação do LIMPAR: apaga todo o texto do campo de uma vez.
   const clearTypedText = useCallback(() => {
     setClearPending(false)
-    let field = focusedFieldRef.current
-    if (!field || !document.contains(field)) {
-      field = document.getElementById(TAB_FIELDS[activeTab])
-      if (field) prepareDictation(field)
-    }
+    const field = ensureTypingField()
     if (!field) return
     if (field.id === 'calc-input') {
       updateExpression('')
       setResult('0')
     } else {
-      setNativeValue(field, '')
-      baseTextRef.current = ''
-      finalTextRef.current = ''
+      // Com undo: "desfazer" traz o texto de volta se foi engano.
+      writeField(field, '')
     }
-    showToast('Texto apagado.')
-  }, [activeTab, prepareDictation, showToast, updateExpression])
+    showToast('Texto apagado. Diga "desfazer" se foi engano.')
+  }, [ensureTypingField, showToast, updateExpression, writeField])
 
   // Fechar o teclado descarta uma confirmação pendente. (Sair do zoom não:
   // o grupo continua mostrando "Apagar tudo?" e só apaga com um "Sim"
@@ -396,29 +517,131 @@ export default function App() {
   })
   voiceRef.current = voice
 
-  useEffect(() => {
-    if (config.VOICE_ENGINE === 'WEB_SPEECH') voice.start()
-  }, [voice.start])
+  // O microfone NÃO liga sozinho ao abrir o app: a pessoa liga quando quer
+  // ditar (botão "Ditar" do teclado virtual, microfone da barra superior ou
+  // dos painéis). Evita mandar áudio pro serviço de fala sem intenção —
+  // lembrando que, no Chrome, a Web Speech API envia o áudio aos servidores
+  // da Google.
+
+  // Botão "Ditar" do teclado: garante um campo de destino antes de ligar o
+  // microfone (o ditado escreve em focusedFieldRef, igual às teclas).
+  const toggleDictation = useCallback(() => {
+    if (!voiceRef.current?.listening && !ensureTypingField()) {
+      showToast('Nenhum campo de texto disponível nesta aba.')
+      return
+    }
+    voiceRef.current?.toggle?.()
+  }, [ensureTypingField, showToast])
+
+  // Botão "Trocar para microfone" do topo da área de trabalho. Diferente do
+  // "Ditar" do teclado, não exige um campo: o microfone também serve só pra
+  // comandos ("calculadora", "rolar para baixo"...). Se houver um campo na
+  // aba, ele já fica preparado pra receber o ditado.
+  const toggleMicrophone = useCallback(() => {
+    if (!voiceRef.current?.listening) ensureTypingField()
+    voiceRef.current?.toggle?.()
+  }, [ensureTypingField])
+
+  // Comandos de voz de edição/teclado (os de navegação ficam em
+  // executeCommand, que é o fallback). Definido aqui embaixo porque depende
+  // de funções declaradas depois de executeCommand.
+  const runCommand = useCallback(
+    (type) => {
+      switch (type) {
+        case 'CLEAR_ALL':
+          // Mesma pergunta, no mesmo lugar, que a tecla LIMPAR.
+          askClearConfirmation()
+          return
+        case 'CLEAR_CONFIRM':
+          clearTypedText()
+          return
+        case 'CLEAR_CANCEL':
+          setClearPending(false)
+          showToast('Texto mantido.')
+          return
+        case 'DELETE_CHAR': {
+          const field = ensureTypingField()
+          if (!field) return
+          if (field.id === 'calc-input') updateExpression(mathBackspace(expression))
+          else writeField(field, (field.value ?? '').slice(0, -1))
+          return
+        }
+        case 'UNDO': {
+          const field = ensureTypingField()
+          if (!field) return
+          if (field.id === 'calc-input') {
+            showToast('Na calculadora, use "apagar" ou "limpar".')
+            return
+          }
+          const stack = undoStackRef.current
+          let index = stack.length - 1
+          while (index >= 0 && stack[index].id !== field.id) index -= 1
+          if (index < 0) {
+            showToast('Nada para desfazer.')
+            return
+          }
+          const [entry] = stack.splice(index, 1)
+          writeField(field, entry.value, { undo: false })
+          showToast('Desfeito.')
+          return
+        }
+        case 'KEYBOARD_OPEN':
+          ensureTypingField()
+          setKeyboardVisible(true)
+          return
+        case 'KEYBOARD_CLOSE':
+          setKeyboardVisible(false)
+          return
+        case 'STOP_DICTATION':
+          voiceRef.current?.stop?.()
+          showToast('Ditado desligado.')
+          return
+        default:
+          executeCommand(type)
+      }
+    },
+    [
+      askClearConfirmation,
+      clearTypedText,
+      ensureTypingField,
+      executeCommand,
+      expression,
+      showToast,
+      updateExpression,
+      writeField,
+    ],
+  )
+  executeCommandRef.current = runCommand
 
   const hands = useHandsFree({
+    directMode,
     onActivate: (point) => {
       // Modo de alvos reais: dentro do zoom (nível 2), se elementos
       // clicáveis foram encontrados no quadrante, a piscada clica no alvo
       // mais próximo de onde a cabeça está apontando agora — não precisa
       // de elementFromPoint nem reprojeção, já temos a referência real do
-      // elemento.
-      const targets = zoomTargetsRef.current
+      // elemento. No modo direto (calculadora) é igual, só que com todos os
+      // botões da tela e sem zoom.
+      const targets =
+        handsRef.current?.level === 1 ? zoomTargetsRef.current : directTargetsRef.current
       if (targets.length) {
-        let bestIndex = 0
-        let bestDist = Infinity
-        targets.forEach((candidate, index) => {
-          const dist = Math.hypot(candidate.preFracX - point.x, candidate.preFracY - point.y)
-          if (dist < bestDist) {
-            bestDist = dist
-            bestIndex = index
-          }
-        })
-        const target = targets[bestIndex]?.el
+        // A piscada aperta exatamente o que está destacado na tela (que tem
+        // "aderência", ver selectedTargetIndex); só recalcula o mais próximo
+        // se, por algum motivo, nada estiver destacado.
+        const highlighted = activeTargetElRef.current
+        let target = targets.some((candidate) => candidate.el === highlighted)
+          ? highlighted
+          : null
+        if (!target) {
+          let bestDist = Infinity
+          targets.forEach((candidate) => {
+            const dist = Math.hypot(candidate.preFracX - point.x, candidate.preFracY - point.y)
+            if (dist < bestDist) {
+              bestDist = dist
+              target = candidate.el
+            }
+          })
+        }
         target?.focus?.()
         target?.click?.()
         // Teclas do teclado virtual pedem pra continuar no mesmo zoom.
@@ -471,6 +694,13 @@ export default function App() {
 
     const previousTransition = wrap.style.transition
     wrap.style.transition = 'none'
+    const currentGeom = zoomGeomRef.current
+    // Trocou de quadrante sem sair do zoom (zoomTo): mede do zero, tirando
+    // o transform antigo ANTES de medir (o React aplica o novo logo em
+    // seguida, quando setZoomGeom re-renderizar).
+    if (currentGeom && currentGeom.rect !== hands.zoomRect) {
+      wrap.style.transform = 'none'
+    }
     const contentBox = content.getBoundingClientRect()
     const wrapBox = wrap.getBoundingClientRect()
 
@@ -479,8 +709,7 @@ export default function App() {
     // medidas agora são as ampliadas; desfazemos a conta P' = C + s·(P − Q)
     // pra voltar às coordenadas de antes do zoom, que é como os alvos e o
     // ponteiro trabalham. A geometria do zoom em si não muda.
-    const currentGeom = zoomGeomRef.current
-    if (currentGeom) {
+    if (currentGeom && currentGeom.rect === hands.zoomRect) {
       const { sx, sy, qLeft: gqLeft, qTop: gqTop, cLeft, cTop } = currentGeom
       const toPre = (box) => ({
         left: gqLeft + (box.left - cLeft) / sx,
@@ -582,6 +811,7 @@ export default function App() {
     const sx = 1 / rect.w
     const sy = 1 / rect.h
     setZoomGeom({
+      rect,
       sx,
       sy,
       qLeft,
@@ -599,6 +829,46 @@ export default function App() {
   // Posições de exibição dos alvos: projeta cada elemento (medido antes do
   // zoom visual) pra onde ele realmente aparece na tela depois do CSS
   // transform ampliar o quadrante escolhido: P' = C + s·(P − Q).
+  // Modo direto: mede todos os botões visíveis da área de trabalho (sem
+  // zoom, então a posição medida já é a da tela). Campos de texto ficam de
+  // fora — na calculadora só interessam as teclas e o microfone.
+  useLayoutEffect(() => {
+    if (!directMode) {
+      setDirectTargets([])
+      return undefined
+    }
+    const measure = () => {
+      const content = contentRef.current
+      const contentBox = content?.getBoundingClientRect()
+      if (!content || !contentBox) return
+      const found = Array.from(content.querySelectorAll('button, [role="button"]'))
+        .filter((el) => !el.disabled)
+        .map((el) => ({ el, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => {
+          if (box.width <= 0 || box.height <= 0) return false
+          const cy = box.top + box.height / 2
+          return cy >= contentBox.top && cy <= contentBox.bottom
+        })
+        .map(({ el, box }) => ({
+          el,
+          preFracX: (box.left + box.width / 2 - contentBox.left) / contentBox.width,
+          preFracY: (box.top + box.height / 2 - contentBox.top) / contentBox.height,
+          box: { left: box.left, top: box.top, width: box.width, height: box.height },
+        }))
+      setDirectTargets(found)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    const content = contentRef.current
+    content?.addEventListener('scroll', measure, { passive: true })
+    return () => {
+      window.removeEventListener('resize', measure)
+      content?.removeEventListener('scroll', measure)
+    }
+  }, [directMode, voice.listening, panelVisible])
+  const directTargetsRef = useRef([])
+  directTargetsRef.current = directTargets
+
   const zoomTargetBoxes = useMemo(() => {
     if (!zoomTargets.length || !zoomGeom) return []
     const { sx, sy, qLeft, qTop, cLeft, cTop } = zoomGeom
@@ -617,31 +887,61 @@ export default function App() {
 
   // Alvo mais próximo de onde a cabeça está apontando agora, pra destacar
   // visualmente qual seria clicado se a pessoa piscar neste instante.
+  // Alvos em uso agora: os do zoom (nível 2) ou, no modo direto, todos os
+  // botões da calculadora. Fora da zona de conteúdo (inclinação de rolagem)
+  // não há alvo.
+  const activeTargets =
+    hands.level === 1
+      ? zoomTargetBoxes
+      : directMode && hands.zone === 'content'
+        ? directTargets
+        : []
+
+  // Aderência: o destaque só troca quando outro alvo estiver claramente mais
+  // perto (TARGET_STICKINESS, em fração da tela). Sem isso, qualquer
+  // tremidinha perto da divisa entre duas teclas fazia o destaque pular.
+  const TARGET_STICKINESS = 0.035
+  const stickyTargetElRef = useRef(null)
   const selectedTargetIndex = useMemo(() => {
-    if (!zoomTargetBoxes.length) return -1
+    if (!activeTargets.length) {
+      stickyTargetElRef.current = null
+      return -1
+    }
+    const distanceTo = (target) =>
+      Math.hypot(target.preFracX - hands.pointer.x, target.preFracY - hands.pointer.y)
     let bestIndex = 0
     let bestDist = Infinity
-    zoomTargetBoxes.forEach((target, index) => {
-      const dist = Math.hypot(target.preFracX - hands.pointer.x, target.preFracY - hands.pointer.y)
+    activeTargets.forEach((target, index) => {
+      const dist = distanceTo(target)
       if (dist < bestDist) {
         bestDist = dist
         bestIndex = index
       }
     })
+    const previousIndex = activeTargets.findIndex(
+      (target) => target.el === stickyTargetElRef.current,
+    )
+    if (
+      previousIndex >= 0 &&
+      distanceTo(activeTargets[previousIndex]) - bestDist < TARGET_STICKINESS
+    ) {
+      bestIndex = previousIndex
+    }
+    stickyTargetElRef.current = activeTargets[bestIndex].el
     return bestIndex
-  }, [zoomTargetBoxes, hands.pointer])
+  }, [activeTargets, hands.pointer])
 
   // Em vez de desenhar uma caixa por cima, destaca o elemento real aplicando
   // uma classe nele mesmo — o contorno acompanha o formato/raio de borda
   // próprio do elemento, em vez de um retângulo genérico desalinhado.
   const activeTargetElRef = useRef(null)
   useEffect(() => {
-    const nextEl = zoomTargetBoxes[selectedTargetIndex]?.el ?? null
+    const nextEl = activeTargets[selectedTargetIndex]?.el ?? null
     const prevEl = activeTargetElRef.current
     if (prevEl && prevEl !== nextEl) prevEl.classList.remove(TARGET_ACTIVE_CLASS)
     nextEl?.classList.add(TARGET_ACTIVE_CLASS)
     activeTargetElRef.current = nextEl
-  }, [zoomTargetBoxes, selectedTargetIndex])
+  }, [activeTargets, selectedTargetIndex])
 
   useEffect(
     () => () => activeTargetElRef.current?.classList.remove(TARGET_ACTIVE_CLASS),
@@ -696,7 +996,7 @@ export default function App() {
       const field = event.target
       if (!field?.matches?.('input, textarea')) return
       const value = field.value ?? ''
-      const command = matchVoiceCommand(value, 'HANDY_SHORTCUT')
+      const command = matchVoiceCommand(value)
       if (command) {
         executeCommandRef.current(command.type)
         setNativeValue(field, '')
@@ -778,7 +1078,7 @@ export default function App() {
             updateExpression('')
             setResult('0')
           }}
-          onBackspace={() => updateExpression(expression.slice(0, -1))}
+          onBackspace={() => updateExpression(mathBackspace(expression))}
           onMic={voice.toggle}
           listening={voice.listening}
           showMic={config.VOICE_ENGINE === 'WEB_SPEECH'}
@@ -848,7 +1148,11 @@ export default function App() {
       />
 
       {keyboardVisible && (
-        <KeyboardPreview label={keyboardTarget.label} value={keyboardTarget.value} />
+        <KeyboardPreview
+          label={keyboardTarget.label}
+          value={keyboardTarget.value}
+          listening={voice.listening}
+        />
       )}
 
       <main
@@ -859,6 +1163,27 @@ export default function App() {
         }}
       >
         <div className="workspace__zoom-wrap" ref={zoomWrapRef} style={zoomStyle}>
+          {/* Microfone alcançável com a cabeça: fica DENTRO da área de
+              trabalho, então entra na grade/zoom como qualquer botão (o da
+              barra superior fica fora da grade). Com o teclado aberto, o
+              "Ditar" dele faz o mesmo papel. */}
+          {!keyboardVisible && (
+            <div className="voice-bar">
+              <button
+                type="button"
+                className={`voice-bar__button ${voice.listening ? 'voice-bar__button--on' : ''}`}
+                aria-pressed={voice.listening}
+                onClick={toggleMicrophone}
+              >
+                {voice.listening ? '⏹ Desligar microfone' : '🎤 Trocar para microfone'}
+              </button>
+              <span className="voice-bar__status" aria-live="polite">
+                {voice.listening
+                  ? '● Ouvindo — fale o texto ou um comando'
+                  : 'Microfone desligado'}
+              </span>
+            </div>
+          )}
           {keyboardVisible && (
             <VirtualKeyboard
               onKey={handleKeyboardKey}
@@ -866,6 +1191,8 @@ export default function App() {
               showPreview={hands.level === 0}
               activeGroup={hands.level === 0 ? hands.selectedIndex : -1}
               clearPending={clearPending}
+              listening={voice.listening}
+              onToggleDictation={toggleDictation}
               onClearConfirm={clearTypedText}
               onClearCancel={() => setClearPending(false)}
             />
@@ -877,7 +1204,7 @@ export default function App() {
         </div>
       </main>
 
-      {hands.level === 0 && hands.zone !== 'topbar' && (
+      {hands.level === 0 && hands.zone !== 'topbar' && !directMode && (
         <div className="scroll-controls" role="group" aria-label="Controles de rolagem">
           <button
             type="button"
@@ -910,8 +1237,9 @@ export default function App() {
         level={hands.level}
         selectedIndex={hands.selectedIndex}
         progress={hands.progress}
-        targets={zoomTargetBoxes}
+        targets={activeTargets}
         selectedTargetIndex={selectedTargetIndex}
+        direct={directMode && hands.level === 0}
       />
 
       <video

@@ -25,22 +25,18 @@ export default function CalculatorPanel({
     onKey(key)
   }
 
+  // Layout horizontal e grande: a calculadora ocupa a área de trabalho
+  // inteira e a cabeça mira direto nas teclas (modo direto, sem quadrantes
+  // nem zoom — ver App.jsx). Quanto maiores as teclas, mais fácil acertar.
+  // O microfone fica no botão "Trocar para microfone" do topo.
   return (
     <section className="panel calculator-panel" aria-label="Calculadora">
-      <div className="panel__toolbar">
-        <div>
-          <h1>Calculadora</h1>
-          <p>Exemplo por voz: “vinte e cinco vezes quatro”.</p>
-        </div>
-        {showMic && (
-          <button className="button button--primary" onClick={onMic}>
-            {listening ? 'Parar ditado' : 'Falar conta'}
-          </button>
-        )}
-      </div>
-
       <div className="calculator">
         <div className="calculator__display">
+          <div className="calculator__title">
+            <h1>Calculadora</h1>
+            <p>Fale a conta (“vinte e cinco vezes dez”, “mais cinco”, “igual”) ou aponte e pisque.</p>
+          </div>
           <input
             id="calc-input"
             value={expression}
@@ -57,6 +53,7 @@ export default function CalculatorPanel({
           {KEYS.flat().map((key) => (
             <button
               key={key}
+              type="button"
               className={`calc-key ${key === '=' ? 'calc-key--equals' : ''} ${
                 ['C', '⌫'].includes(key) ? 'calc-key--utility' : ''
               }`}

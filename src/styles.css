@@ -314,6 +314,49 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .calc-key--equals { background: rgba(56, 189, 248, .24); border-color: var(--accent); }
 .calc-key--utility { color: var(--danger); font-size: 18px; }
 
+/* Layout grande/horizontal: ocupa a área de trabalho toda (mira direta). */
+.calculator-panel {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  /* 230px de barras + ~80px do botão de microfone no topo. */
+  min-height: calc(100vh - 310px);
+}
+.calculator-panel .calculator {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  margin: 0;
+}
+.calculator-panel .calculator__display {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 22px;
+}
+.calculator__title { text-align: left; }
+.calculator__title h1 { margin: 0; font-size: 22px; }
+.calculator__title p { margin: 2px 0 0; color: var(--muted); font-size: 13px; max-width: 320px; }
+.calculator-panel .calculator__display input { font-size: clamp(28px, 3.4vw, 44px); }
+.calculator-panel .calculator__display output {
+  margin: 0;
+  font-size: clamp(24px, 2.8vw, 38px);
+  white-space: nowrap;
+}
+.calculator-panel .calculator__keys {
+  flex: 1;
+  grid-template-rows: repeat(4, 1fr);
+  gap: 12px;
+  padding: 14px;
+}
+.calculator-panel .calc-key {
+  min-height: 64px;
+  font-size: clamp(24px, 3vw, 40px);
+}
+.calculator-panel .calc-key--utility { font-size: clamp(20px, 2.4vw, 32px); }
+
 /* ---------- Teclado virtual (2 níveis: prévia do grupo -> teclas reais) ---------- */
 .keyboard-panel {
   display: flex;
@@ -364,6 +407,79 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   word-break: break-word;
 }
 .keyboard-preview__placeholder { color: var(--muted); }
+.keyboard-preview--listening { border-color: var(--danger); }
+.keyboard-preview__listening {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--danger);
+  animation: keyboard-listening 1.2s ease-in-out infinite;
+}
+@keyframes keyboard-listening {
+  50% { opacity: 0.45; }
+}
+
+.keyboard-panel__commands {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Botão de microfone no topo da área de trabalho (alcançável pela grade). */
+.voice-bar {
+  /* Fica preso no topo enquanto a página rola, pra continuar alcançável. */
+  position: sticky;
+  top: -22px; /* compensa o padding-top da .workspace */
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: -22px 0 14px;
+  padding: 22px 0 10px;
+  background: var(--bg);
+}
+.voice-bar__button {
+  min-height: 52px;
+  padding: 0 22px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: var(--panel-light);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+.voice-bar__button--on {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.voice-bar__status {
+  font-size: 14px;
+  color: var(--muted);
+}
+.voice-bar__button--on + .voice-bar__status {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Botões do cabeçalho do teclado (Ditar / Fechar). */
+.keyboard-panel__actions {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+.keyboard-dictate {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--panel-light);
+  color: var(--text);
+  font-weight: 700;
+}
+.keyboard-dictate--on {
+  border-color: var(--danger);
+  color: var(--danger);
+}
 .keyboard-preview__caret {
   flex: none;
   width: 3px;
@@ -376,7 +492,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   50% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .keyboard-preview__caret { animation: none; }
+  .keyboard-preview__caret,
+  .keyboard-preview__listening { animation: none; }
 }
 .keyboard-grid {
   flex: 1;
@@ -443,6 +560,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
+  text-align: center;
+}
+.keyboard-confirm__hint {
+  margin: -4px 0 2px;
+  font-size: 13px;
+  color: var(--muted);
   text-align: center;
 }
 .keyboard-confirm__button {
@@ -675,10 +798,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
 @media (max-width: 640px) {
   .workspace { padding: 14px 10px 30px; }
+  .voice-bar { top: -14px; margin-top: -14px; padding-top: 14px; }
   .address-bar { flex-wrap: wrap; }
   .address-bar__input { flex-basis: 100%; }
   .calculator__keys { gap: 6px; padding: 10px; }
   .calc-key { min-height: 54px; font-size: 18px; }
+  .calculator-panel .calculator__display { grid-template-columns: 1fr; gap: 6px; }
   .calibration { right: 8px; bottom: 48px; width: 210px; }
   .calibration__canvas { display: none; }
 }

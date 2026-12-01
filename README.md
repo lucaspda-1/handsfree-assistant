@@ -46,7 +46,7 @@ FACE_LANDMARKER_MODEL_URL=/models/face_landmarker.task
 | Inclinar a cabeça para cima além do limite dos quadrantes | Rola o conteúdo para cima; volte ao centro para repetir |
 | Inclinar a cabeça para baixo além do limite dos quadrantes | Rola o conteúdo para baixo; volte ao centro para repetir |
 | Dizer “abrir navegador”, “bloco de notas” ou “calculadora” | Abre o módulo e foca o campo principal |
-| Falar (modo `WEB_SPEECH`) | O reconhecimento inicia ao abrir o app e fica ativo; o texto vai para o campo focado |
+| Falar (modo `WEB_SPEECH`) | Ligue o microfone pelo botão "🎤 Trocar para microfone" no topo da área de trabalho (alcançável com cabeça + piscada), pelo "🎤 Ditar" do teclado virtual ou pelo microfone da barra superior; o texto vai para o campo focado e os comandos de voz passam a valer. O microfone não liga sozinho ao abrir o app |
 | Falar (modo `HANDY_SHORTCUT`) | O Handy digita no campo focado; `confirmar`/`enter` envia |
 
 ### Fluxo hands-free recomendado
@@ -61,6 +61,32 @@ No modo `HANDY_SHORTCUT`, a voz é reconhecida pelo app Handy externo; o atalho 
 ### Comandos de voz reservados
 
 `para baixo`/`rolar para baixo`, `para cima`/`rolar para cima`, `voltar`, `avançar`, `apagar` (última palavra), `confirmar`/`enter`, `cancelar`, `abrir navegador`, `abrir bloco de notas`, `abrir calculadora`, `microfone`, `barra superior`.
+
+**Edição de texto** (ditado e teclado virtual; a frase precisa ser dita sozinha):
+
+| Comando | Efeito |
+| --- | --- |
+| `apagar tudo` / `limpar` / `limpar tudo` | Abre o teclado já ampliado na pergunta "Apagar todo o texto?" (igual à tecla LIMPAR) — responda `sim`/`não` ou com a piscada |
+| `apagar` | Apaga a última palavra |
+| `apagar letra` | Apaga o último caractere |
+| `desfazer` | Volta a última edição (frase ditada, tecla, apagar, limpar) |
+| `abrir teclado` / `fechar teclado` | Mostra/esconde o teclado virtual |
+| `parar` / `parar ditado` | Desliga o microfone |
+
+**Calculadora** (diga "calculadora" para abrir; fecha o teclado e o zoom se estiverem abertos):
+
+| Fala | Resultado |
+| --- | --- |
+| `vinte e cinco vezes dez` / `25 x 10` | `25 × 10` = 250 |
+| `mais cinco` (depois de uma conta) | continua a conta: `25 × 10 + 5` |
+| `dois mil e quinhentos dividido por cinco` | `2500 ÷ 5` |
+| `dois vírgula cinco`, `dez por cento`, `três ao quadrado`, `dois elevado a dez`, `abre parênteses … fecha parênteses` | decimais, %, potência, parênteses |
+| `igual` / `resultado` / `quanto dá` | mostra o resultado |
+| `apagar` / `apagar letra` / `limpar` | tira o último número ou operador / o último caractere / zera (sem pergunta) |
+
+Fala que não for conta é ignorada com um aviso ("Não entendi a conta") — nunca entra texto solto na calculadora. As teclas continuam selecionáveis com a cabeça e a piscada.
+
+**Pontuação no meio do ditado:** `vírgula`, `ponto final`, `ponto de interrogação`, `ponto de exclamação`, `ponto e vírgula`, `nova linha`/`novo parágrafo`. Ditos sozinhos também valem `ponto`, `dois pontos`, `interrogação`, `exclamação`, `abre parênteses`, `fecha parênteses`.
 
 Na calculadora, expressões em português são entendidas: **“vinte e cinco vezes quatro”** → `25 * 4` → `100`.
 

@@ -36,10 +36,18 @@ const CLOSES_ZOOM = new Set(['ENTER'])
  * continua visível e no mesmo tamanho enquanto a pessoa escolhe uma tecla
  * dentro do zoom. Não é clicável, então não entra no escaneamento de alvos.
  */
-export function KeyboardPreview({ label, value }) {
+export function KeyboardPreview({ label, value, listening = false }) {
   return (
-    <div className="keyboard-preview" aria-live="polite">
+    <div
+      className={`keyboard-preview ${listening ? 'keyboard-preview--listening' : ''}`}
+      aria-live="polite"
+    >
       <span className="keyboard-preview__label">{label}</span>
+      {listening && (
+        // O texto parcial do ditado já aparece no próprio valor (o App
+        // escreve o trecho provisório no campo enquanto a pessoa fala).
+        <span className="keyboard-preview__listening">● Ouvindo…</span>
+      )}
       <div className="keyboard-preview__text">
         {value ? (
           <span className="keyboard-preview__value">{value}</span>
@@ -60,6 +68,8 @@ export default function VirtualKeyboard({
   clearPending = false,
   onClearConfirm,
   onClearCancel,
+  listening = false,
+  onToggleDictation,
 }) {
   return (
     <section className="keyboard-panel" aria-label="Teclado virtual">
@@ -68,12 +78,28 @@ export default function VirtualKeyboard({
           <h1>Teclado virtual</h1>
           <p>
             Olhe pro grupo de letras e pisque; o zoom mostra as teclas pra escolher uma.
-            Chacoalhe a cabeça pra voltar aos grupos.
+            Faça "não" com a cabeça pra voltar aos grupos. Ou escolha Ditar e fale.
+          </p>
+          <p className="keyboard-panel__commands">
+            Comandos de voz: “apagar”, “apagar letra”, “apagar tudo”, “desfazer”,
+            “vírgula”, “ponto final”, “nova linha”, “parar”.
           </p>
         </div>
-        <button className="button button--ghost" onClick={onClose}>
-          Fechar teclado
-        </button>
+        <div className="keyboard-panel__actions">
+          {onToggleDictation && (
+            <button
+              type="button"
+              className={`button keyboard-dictate ${listening ? 'keyboard-dictate--on' : ''}`}
+              aria-pressed={listening}
+              onClick={onToggleDictation}
+            >
+              {listening ? '⏹ Parar ditado' : '🎤 Ditar'}
+            </button>
+          )}
+          <button type="button" className="button button--ghost" onClick={onClose}>
+            Fechar teclado
+          </button>
+        </div>
       </div>
 
       <div className="keyboard-grid">
@@ -89,6 +115,7 @@ export default function VirtualKeyboard({
               // dá pra responder sem as mãos).
               <div className="keyboard-group__keys keyboard-confirm" role="alertdialog" aria-label="Confirmar limpeza">
                 <p className="keyboard-confirm__question">Apagar todo o texto?</p>
+                <p className="keyboard-confirm__hint">Pisque na opção ou diga “sim” / “não”.</p>
                 <button
                   type="button"
                   data-keep-zoom

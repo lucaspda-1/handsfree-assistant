@@ -111,3 +111,39 @@ export function evaluateExpression(input) {
 export function formatResult(value) {
   return String(value).replace('.', ',')
 }
+
+/**
+ * Forma de EXIBIÇÃO da conta: "25*10" / "25 x 10" -> "25 × 10", com os
+ * símbolos de verdade (× ÷ −), espaço em volta dos operadores e vírgula
+ * decimal. O avaliador (sanitize) aceita essa forma de volta.
+ */
+export function prettyMath(input) {
+  return String(input ?? '')
+    .replace(/[*xX×]/g, '×')
+    .replace(/[/÷]/g, '÷')
+    .replace(/[-−–—]/g, '−')
+    .replace(/(\d)\.(\d)/g, '$1,$2')
+    .replace(/\s*([×÷+−^])\s*/g, ' $1 ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/\s+/g, ' ')
+    .replace(/^\s+/, '')
+}
+
+/** ⌫ da calculadora: tira o último caractere ignorando os espaços. */
+export function mathBackspace(input) {
+  return String(input ?? '').replace(/\s+$/, '').slice(0, -1).replace(/\s+$/, '')
+}
+
+/** "apagar" na calculadora: tira o último número ou operador inteiro. */
+export function mathRemoveLastToken(input) {
+  return String(input ?? '')
+    .replace(/\s+$/, '')
+    .replace(/(\d+(?:[.,]\d+)?%?|\S)$/, '')
+    .replace(/\s+$/, '')
+}
+
+/** Termina em operador/parêntese aberto (ainda esperando um número)? */
+export function endsWithOperator(input) {
+  return /[×÷+−*/^(-]\s*$/.test(String(input ?? '')) || !String(input ?? '').trim()
+}

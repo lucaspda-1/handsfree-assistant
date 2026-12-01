@@ -10,7 +10,17 @@ export function normalizeSpeech(text) {
     .trim()
 }
 
+// A frase INTEIRA precisa bater com um comando (^…$): palavras de comando
+// no meio de uma frase ditada continuam sendo texto normal. A ordem importa:
+// o primeiro padrão que bater vence ("apagar tudo" antes de "apagar").
 const COMMAND_PATTERNS = [
+  // --- Edição de texto (ditado / teclado virtual) ---
+  { type: 'CLEAR_ALL', match: /^(apagar tudo|apaga tudo|limpar tudo|limpa tudo|limpar|limpar texto|apagar texto|apagar todo o texto|zerar|zerar calculadora)$/ },
+  { type: 'DELETE_CHAR', match: /^(apagar letra|apaga letra|apagar caractere|apagar ultima letra|apagar a ultima letra)$/ },
+  { type: 'UNDO', match: /^(desfazer|desfaz|desfaca|desfazer isso)$/ },
+  { type: 'KEYBOARD_OPEN', match: /^(abrir teclado|abre teclado|mostrar teclado|mostra teclado|teclado)$/ },
+  { type: 'KEYBOARD_CLOSE', match: /^(fechar teclado|fecha teclado|esconder teclado|esconde teclado)$/ },
+  { type: 'STOP_DICTATION', match: /^(parar|para|parar ditado|parar de ouvir|para de ouvir|desligar microfone|desliga microfone)$/ },
   { type: 'SCROLL_DOWN', match: /^(rolar para baixo|role para baixo|rola para baixo|para baixo|vai para baixo|va para baixo|descer|desce|desca|ir para baixo|baixo)$/ },
   { type: 'SCROLL_UP', match: /^(rolar para cima|role para cima|rola para cima|para cima|vai para cima|va para cima|subir|sobe|suba|ir para cima|cima)$/ },
   { type: 'BACK', match: /^(voltar|volta|retornar|voltar pagina|go back)$/ },
@@ -18,34 +28,87 @@ const COMMAND_PATTERNS = [
   { type: 'DELETE_WORD', match: /^(apagar|apaga|deletar|backspace|apagar ultima palavra|apagar a ultima palavra)$/ },
   { type: 'CONFIRM', match: /^(confirmar|confirma|enter|enviar|pesquisar|buscar)$/ },
   { type: 'CANCEL', match: /^(cancelar|cancela|sair do zoom|fechar zoom)$/ },
-  { type: 'TAB_BROWSER', match: /^(abrir )?(navegador|web|internet)$/ },
-  { type: 'TAB_NOTES', match: /^(abrir )?(bloco de notas|notas|editor|escrever)$/ },
-  { type: 'TAB_CALC', match: /^(abrir )?(calculadora|calcular)$/ },
+  { type: 'TAB_BROWSER', match: /^((abrir|abre|ir para|vai para)( o| a)? )?(navegador|web|internet)$/ },
+  { type: 'TAB_NOTES', match: /^((abrir|abre|ir para|vai para)( o| a)? )?(bloco de notas|notas|editor|escrever)$/ },
+  { type: 'TAB_CALC', match: /^((abrir|abre|ir para|vai para)( o| a)? )?(calculadora)$/ },
   { type: 'MIC_TOGGLE', match: /^(microfone|ouvir|escutar|ativar audio|desativar audio)$/ },
   { type: 'TO_TOPBAR', match: /^(barra superior|menu|ir para o menu)$/ },
 ]
 
-/** Retorna { type } para comandos isolados ou null para ditado normal. */
-export function matchVoiceCommand(text, engine = 'WEB_SPEECH') {
+/**
+ * Comandos que só fazem sentido na calculadora (consultados só quando o
+ * campo dela está focado, então "igual" no bloco de notas continua texto).
+ */
+export function matchCalcCommand(text) {
   const normalized = normalizeSpeech(text).replace(/[.,!?]+/g, '')
-  if (!normalized) return null
-  const found = COMMAND_PATTERNS.find((command) => command.match.test(normalized))
-  if (found) return { type: found.type }
-
-  // No modo Handy o texto é digitado pelo app externo; ainda assim queremos
-  // interceptar frases de comando antes de elas poluírem o campo focado.
-  if (engine === 'HANDY_SHORTCUT' && normalized.split(' ').length <= 6) {
-    const typed = foundFromMathCommand(normalized)
-    if (typed) return typed
+  if (/^(igual|e igual|e igual a|igual a|resultado|quanto da|quanto e|da quanto|calcular|calcula)$/.test(normalized)) {
+    return 'EQUALS'
   }
   return null
 }
 
-function foundFromMathCommand(normalized) {
-  if (/^(limpar|apagar tudo|zerar calculadora)$/.test(normalized)) {
-    return { type: 'CALC_CLEAR' }
+/**
+ * Resposta à confirmação do "apagar tudo\" — só é consultada enquanto há uma
+ * confirmação pendente, então "sim"/"não" soltos continuam sendo texto no
+ * resto do tempo. Retorna 'yes', 'no' ou null.
+ */
+export function matchConfirmation(text) {
+  const normalized = normalizeSpeech(text).replace(/[.,!?]+/g, '')
+  if (/^(sim|pode apagar|pode|apagar|apaga|confirmar|confirma|confirmo|isso)$/.test(normalized)) {
+    return 'yes'
+  }
+  if (/^(nao|nao apagar|manter|mantem|cancelar|cancela|deixa)$/.test(normalized)) {
+    return 'no'
   }
   return null
+}
+
+// Pontuação falada no meio do ditado. Só expressões que quase nunca são
+// usadas no sentido literal ("vírgula", "ponto final", "ponto de
+// interrogação"...). "Ponto", "dois pontos" etc. são ambíguos no meio de uma
+// frase ("ganhei dois pontos"), então só viram pontuação quando ditos
+// sozinhos (SOLO_PUNCTUATION). A ordem importa: "ponto e vírgula" antes de
+// "vírgula".
+const INLINE_PUNCTUATION = [
+  [/\s*\bponto e v[ií]rgula(?![\p{L}])/giu, ';'],
+  [/\s*\bponto de interroga[çc][ãa]o(?![\p{L}])/giu, '?'],
+  [/\s*\bponto de exclama[çc][ãa]o(?![\p{L}])/giu, '!'],
+  [/\s*\bponto final\b/giu, '.'],
+  [/\s*\bv[ií]rgula\b/giu, ','],
+  [/\s*\b(?:nova linha|pular linha|pula linha|novo par[áa]grafo)\b\s*/giu, '\n'],
+]
+const SOLO_PUNCTUATION = {
+  ponto: '.',
+  'dois pontos': ':',
+  interrogacao: '?',
+  exclamacao: '!',
+  'abre parenteses': '(',
+  'fecha parenteses': ')',
+}
+
+/** "olá vírgula tudo bem ponto de interrogação" -> "olá, tudo bem?" */
+export function applySpokenPunctuation(text) {
+  const solo = SOLO_PUNCTUATION[normalizeSpeech(text).replace(/[.,!?]+/g, '')]
+  if (solo) return solo
+  return INLINE_PUNCTUATION.reduce((result, [pattern, mark]) => result.replace(pattern, mark), text)
+}
+
+/** Junta pedaços de ditado sem espaço antes de pontuação/quebra de linha. */
+export function tidyDictation(text) {
+  return String(text ?? '')
+    .replace(/[ \t]+([,.;:!?)])/g, '$1')
+    .replace(/\([ \t]+/g, '(')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+}
+
+/** Retorna { type } para comandos isolados ou null para ditado normal. */
+export function matchVoiceCommand(text) {
+  const normalized = normalizeSpeech(text).replace(/[.,!?]+/g, '')
+  if (!normalized) return null
+  const found = COMMAND_PATTERNS.find((command) => command.match.test(normalized))
+  // "limpar"/"apagar tudo"/"zerar calculadora" (antes exclusivos do modo
+  // Handy, como CALC_CLEAR) agora são CLEAR_ALL em qualquer motor de voz.
+  return found ? { type: found.type } : null
 }
 
 const NUMBER_WORDS = {
@@ -94,54 +157,89 @@ const NUMBER_WORDS = {
   mil: 1000,
 }
 
+// Converte números por extenso em dígitos: "dois mil e quinhentos" -> 2500,
+// "vinte e cinco" -> 25. "mil"/"milhão" multiplicam o que veio antes (antes
+// eram somados: "dois mil" virava 1002).
 function wordsToDigits(text) {
   const tokens = text.split(' ').filter(Boolean)
   const output = []
   let index = 0
 
+  const isNumberWord = (token) =>
+    NUMBER_WORDS[token] !== undefined || token === 'milhao' || token === 'milhoes'
+
   while (index < tokens.length) {
-    const token = tokens[index]
-    if (NUMBER_WORDS[token] === undefined) {
-      output.push(token)
+    if (!isNumberWord(tokens[index])) {
+      output.push(tokens[index])
       index += 1
       continue
     }
     let total = 0
+    let group = 0
     while (index < tokens.length) {
       const current = tokens[index]
-      if (current === 'e') {
+      // "e" só liga números ("vinte e cinco"); "cinco e" no fim não engole nada.
+      if (current === 'e' && isNumberWord(tokens[index + 1] ?? '')) {
         index += 1
         continue
       }
-      const value = NUMBER_WORDS[current]
-      if (value === undefined) break
-      total += value
+      if (current === 'milhao' || current === 'milhoes') {
+        total = (total + (group || 1)) * 1e6
+        group = 0
+      } else if (current === 'mil') {
+        total += (group || 1) * 1000
+        group = 0
+      } else if (NUMBER_WORDS[current] !== undefined) {
+        group += NUMBER_WORDS[current]
+      } else {
+        break
+      }
       index += 1
     }
-    output.push(String(total))
+    output.push(String(total + group))
   }
   return output.join(' ')
 }
 
-/** "vinte e cinco vezes quatro" -> "25 * 4" (null se não houver conta). */
+/**
+ * Fala -> conta. "vinte e cinco vezes 10" -> "25 * 10"; "mais cinco" ->
+ * "+ 5" (o App anexa à conta atual); "cinco" -> "5". Retorna null se sobrar
+ * qualquer palavra que não seja número/operador (não entendeu), pra nunca
+ * jogar texto solto dentro da conta.
+ */
 export function speechToMath(text) {
-  const normalized = normalizeSpeech(text)
+  // Símbolos que o próprio reconhecedor às vezes já escreve (e que o
+  // normalizeSpeech descartaria): "25 × 10", "25 x 10", "10 ÷ 2", "2,5".
+  const prepared = String(text ?? '')
+    .replace(/×/g, ' vezes ')
+    .replace(/÷/g, ' dividido por ')
+    .replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1 vezes ')
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/[−–—]/g, '-')
+  // "por cento" sai antes da conversão de números: "cento" também é número
+  // (100) e "dez por cento" viraria "10 * 100".
+  const normalized = normalizeSpeech(prepared).replace(/\bpor cento\b/g, ' porcentagem ')
   const withDigits = wordsToDigits(normalized)
   const expression = withDigits
-    .replace(/\bdividido por\b/g, ' / ')
+    .replace(/(\d) virgula (\d)/g, '$1.$2')
+    .replace(/\bdividido por\b|\bdivide por\b|\bsobre\b/g, ' / ')
     .replace(/\bmultiplicado por\b/g, ' * ')
     .replace(/\bvezes\b/g, ' * ')
-    .replace(/\bpor cento\b/g, ' / 100 ')
-    .replace(/\belevado (?:a|ao) quadrado\b/g, ' ^ 2 ')
+    .replace(/\bporcentagem\b/g, ' % ')
+    .replace(/\b(?:elevado )?ao quadrado\b/g, ' ^ 2 ')
+    .replace(/\b(?:elevado )?ao cubo\b/g, ' ^ 3 ')
+    .replace(/\belevado (?:a|ao|na)\b/g, ' ^ ')
+    .replace(/\babre parenteses\b/g, ' ( ')
+    .replace(/\bfecha parenteses\b/g, ' ) ')
     .replace(/\bmais\b|\badicionar\b|\bsomar\b|\bsoma\b/g, ' + ')
     .replace(/\bmenos\b|\bsubtrair\b|\bdiminuir\b/g, ' - ')
     .replace(/\bpor\b/g, ' * ')
     .replace(/\s+/g, ' ')
     .trim()
 
-  const hasOperator = /[+\-*/^]/.test(expression)
-  const hasNumber = /\d/.test(expression)
-  return hasOperator && hasNumber ? expression : null
+  if (!/\d/.test(expression)) return null
+  if (/[^\d\s.+\-*/^%()]/.test(expression)) return null
+  return expression
 }
 
 /** Apaga a última palavra de um campo de texto. */

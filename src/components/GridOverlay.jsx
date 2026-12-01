@@ -8,8 +8,11 @@ export default function GridOverlay({
   progress,
   targets,
   selectedTargetIndex,
+  direct = false,
 }) {
-  if (level === 1 && targets?.length) {
+  // Alvos reais: no zoom (nível 2) ou no modo direto (calculadora, nível 1
+  // sem quadrantes).
+  if ((level === 1 || direct) && targets?.length) {
     // O destaque do alvo selecionado é aplicado direto no elemento real
     // (classe hf-target-active, via App.jsx) — aqui só desenhamos a barra
     // de progresso da piscada, encostada embaixo dele.
@@ -32,7 +35,9 @@ export default function GridOverlay({
           </div>
         )}
         <div className="grid-overlay__badge grid-overlay__badge--floating">
-          NÍVEL 2 · olhe pro item e pisque para clicar · chacoalhão = cancelar
+          {direct
+            ? 'Aponte a cabeça para a tecla e pisque para apertar'
+            : 'NÍVEL 2 · olhe pro item e pisque para clicar · chacoalhão = cancelar'}
         </div>
       </div>
     )
