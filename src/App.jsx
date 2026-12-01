@@ -22,7 +22,9 @@ const TAB_FIELDS = {
 const OPERATORS = { '×': '*', '÷': '/', '−': '-' }
 const CLICKABLE_SELECTOR =
   'button, a, input, textarea, [contenteditable="true"], [role="button"]'
-const MAX_ZOOM_TARGETS = 6
+// O maior grupo do teclado virtual (números + espaço/apagar/confirmar) tem
+// 13 teclas — o limite precisa cobrir isso pra nenhuma ficar inalcançável.
+const MAX_ZOOM_TARGETS = 14
 const TARGET_ACTIVE_CLASS = 'hf-target-active'
 
 function setNativeValue(field, value) {
@@ -705,6 +707,7 @@ export default function App() {
             <VirtualKeyboard
               onKey={handleKeyboardKey}
               onClose={() => setKeyboardVisible(false)}
+              showPreview={hands.level === 0}
             />
           ) : (
             currentPanel
