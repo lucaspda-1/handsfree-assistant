@@ -79,18 +79,6 @@
 }
 .target-progress[hidden] { display: none; }
 
-/* Ponteiro (onde a cabeça aponta) */
-.pointer {
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
-}
-.pointer[hidden] { display: none; }
 
 /* Barra da extensão (botões alcançáveis pela cabeça) */
 .toolbar {
@@ -117,10 +105,103 @@
   font: 700 15px system-ui, -apple-system, 'Segoe UI', sans-serif;
   cursor: pointer;
 }
+.toolbar[hidden] { display: none; }
 .toolbar button.on {
   border-color: var(--danger);
   color: var(--danger);
 }
+
+/* Teclado dentro da página: 6 grupos = 6 quadrantes da grade */
+.keyboard {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  background: rgba(7, 17, 31, 0.93);
+  pointer-events: auto;
+}
+.keyboard[hidden] { display: none; }
+.kb-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid rgba(30, 58, 84, 0.9);
+}
+/* Linha de cima deixa espaço pra faixa de prévia. */
+.kb-group:nth-child(-n + 3) { padding-top: 96px; }
+.kb-group__label {
+  color: var(--accent-strong);
+  font: 800 18px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: center;
+}
+.kb-group__keys {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 10px;
+}
+.kb-key {
+  flex: 1 1 64px;
+  max-width: 120px;
+  min-height: 58px;
+  border: 1px solid #1e3a54;
+  border-radius: 12px;
+  background: #13263a;
+  color: var(--text);
+  font: 800 26px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.kb-key--wide { flex-basis: 120px; max-width: 200px; font-size: 18px; text-transform: none; }
+.kb-key--danger { color: var(--danger); }
+.kb-key--accent { border: 2px solid var(--accent); }
+.kb-key.on { border-color: var(--danger); color: var(--danger); }
+.kb-preview {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 980px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: #13263a;
+  color: var(--text);
+  font: 600 24px system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.kb-preview__label {
+  flex: none;
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.kb-preview__text {
+  /* Alinhado à direita e cortado à esquerda: texto longo mostra o FINAL,
+     que é onde a próxima tecla entra. */
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: pre;
+}
+.kb-preview__caret {
+  flex: none;
+  width: 3px;
+  height: 1.1em;
+  background: var(--accent-strong);
+  animation: kb-caret 1s steps(1) infinite;
+}
+@keyframes kb-caret { 50% { opacity: 0; } }
 
 /* Faixas de status */
 .badge,

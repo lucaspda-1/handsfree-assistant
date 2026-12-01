@@ -8,27 +8,11 @@
  * escaneamento de elementos clicáveis usado em qualquer outra tela.
  */
 
+import { KEY_LABELS, KEYBOARD_GROUPS as GROUPS, KEYS_THAT_CLOSE_ZOOM as CLOSES_ZOOM } from '../config/keyboardLayout'
+
 // As teclas tipam minúsculo (mais natural pra notas/endereços); o CSS
-// (.keyboard__key { text-transform: uppercase }) já exibe maiúsculo.
-const GROUPS = [
-  { id: 0, label: 'A – E', keys: ['a', 'b', 'c', 'd', 'e'] },
-  { id: 1, label: 'F – J', keys: ['f', 'g', 'h', 'i', 'j'] },
-  { id: 2, label: 'K – O', keys: ['k', 'l', 'm', 'n', 'o'] },
-  { id: 3, label: 'P – T', keys: ['p', 'q', 'r', 's', 't'] },
-  { id: 4, label: 'U – Z', keys: ['u', 'v', 'w', 'x', 'y', 'z'] },
-  {
-    id: 5,
-    label: 'Números · espaço · apagar · confirmar',
-    keys: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ', 'BACKSPACE', 'CLEAR', 'ENTER'],
-  },
-]
-
-const KEY_LABELS = { ' ': 'Espaço', BACKSPACE: '⌫', CLEAR: 'Limpar', ENTER: '↵' }
-
-// Teclas que mantêm o zoom aberto depois de selecionadas (data-keep-zoom),
-// pra pessoa digitar várias teclas do mesmo grupo seguidas. O ENTER fica de
-// fora: confirmar costuma encerrar a digitação, então volta pros grupos.
-const CLOSES_ZOOM = new Set(['ENTER'])
+// (.keyboard__key { text-transform: uppercase }) já exibe maiúsculo. O ENTER
+// fecha o zoom; as outras teclas o mantêm aberto (data-keep-zoom).
 
 /**
  * Prévia do que está sendo digitado. Fica FORA da área ampliada pelo zoom

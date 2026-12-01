@@ -28,7 +28,8 @@ function setNativeValue(el, value) {
 }
 
 function caretToEnd(el) {
-  el.focus()
+  // preventScroll: digitar não deve fazer a página pular até o campo.
+  el.focus({ preventScroll: true })
   if (el.isContentEditable) {
     const range = document.createRange()
     range.selectNodeContents(el)
@@ -77,6 +78,30 @@ export function appendText(el, text) {
     // segue pro fallback
   }
   if (!el.isContentEditable) setNativeValue(el, current + insertion)
+}
+
+/** Tecla do teclado virtual: insere exatamente o texto, sem espaço extra. */
+export function insertText(el, text) {
+  caretToEnd(el)
+  try {
+    if (document.execCommand('insertText', false, text)) return
+  } catch {
+    // segue pro fallback
+  }
+  if (!el.isContentEditable) setNativeValue(el, getText(el) + text)
+}
+
+/** ⌫ do teclado virtual: apaga o último caractere. */
+export function deleteBackward(el) {
+  const before = getText(el)
+  caretToEnd(el)
+  try {
+    document.execCommand('delete', false)
+    if (getText(el) !== before || !before) return
+  } catch {
+    // segue pro fallback
+  }
+  if (!el.isContentEditable) setNativeValue(el, before.slice(0, -1))
 }
 
 /**

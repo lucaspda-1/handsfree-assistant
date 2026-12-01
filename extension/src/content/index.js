@@ -14,9 +14,48 @@ import {
   matchVoiceCommand,
   removeLastWord,
 } from '../../../src/utils/speech'
+import { KEY_LABELS, KEYBOARD_GROUPS, KEYS_THAT_CLOSE_ZOOM } from '../../../src/config/keyboardLayout'
 import styles from './overlay.css?raw'
 import { pickTarget, refreshTargets, scanTargets, targetsFromElements } from './targets'
-import { appendText, getText, isEditable, setText, submitField } from './text'
+import {
+  appendText,
+  deleteBackward,
+  getText,
+  insertText,
+  isEditable,
+  setText,
+  submitField,
+} from './text'
+
+const escapeHtml = (text) =>
+  String(text).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char])
+
+// Teclado dentro da página: os 6 grupos ocupam exatamente os 6 quadrantes da
+// grade (mesma disposição do app, src/config/keyboardLayout.js). Pisca no
+// grupo -> as teclas viram alvos -> o zoom fica aberto enquanto digita.
+const KEYBOARD_HTML = `
+  <div class="keyboard" hidden>
+    ${KEYBOARD_GROUPS.map(
+      (group) => `
+      <div class="kb-group" data-group="${group.id}">
+        <div class="kb-group__label">${escapeHtml(group.label)}</div>
+        <div class="kb-group__keys">
+          ${group.id === 0 ? '<button type="button" class="kb-key kb-key--wide kb-key--accent" data-action="dictate">🎤 Ditar</button>' : ''}
+          ${group.id === 2 ? '<button type="button" class="kb-key kb-key--wide" data-action="closeKeyboard">✕ Fechar</button>' : ''}
+          ${group.keys
+            .map(
+              (key) =>
+                `<button type="button" class="kb-key ${KEY_LABELS[key] ? 'kb-key--wide' : ''} ${key === 'CLEAR' ? 'kb-key--danger' : ''}" data-action="key" data-key="${key === ' ' ? 'SPACE' : escapeHtml(key)}">${escapeHtml(KEY_LABELS[key] ?? key)}</button>`,
+            )
+            .join('')}
+        </div>
+      </div>`,
+    ).join('')}
+    <div class="kb-preview" aria-live="polite">
+      <span class="kb-preview__label">Digitando</span>
+      <span class="kb-preview__text"></span><span class="kb-preview__caret"></span>
+    </div>
+  </div>`
 
 // Pode ser injetado de novo (pelo painel, em abas abertas antes da
 // instalação); o mundo isolado da extensão é o mesmo, então a flag segura.
@@ -33,11 +72,11 @@ function main() {
   shadow.innerHTML = `
     <style>${styles}</style>
     <div class="layer" hidden>
+      ${KEYBOARD_HTML}
       <div class="grid">${'<div class="cell"></div>'.repeat(6)}</div>
       <div class="quadrant" hidden></div>
       <div class="target" hidden></div>
       <div class="target-progress" hidden><div></div></div>
-      <div class="pointer" hidden></div>
       <div class="toolbar" role="toolbar" aria-label="Hands-Free">
         <button type="button" data-action="mic">🎤 Microfone</button>
         <button type="button" data-action="back">← Voltar</button>
@@ -68,7 +107,9 @@ function main() {
     quadrant: $('.quadrant'),
     target: $('.target'),
     targetProgress: $('.target-progress'),
-    pointer: $('.pointer'),
+    keyboard: $('.keyboard'),
+    keyboardText: $('.kb-preview__text'),
+    dictateButton: $('[data-action="dictate"]'),
     toolbar: $('.toolbar'),
     micButton: $('[data-action="mic"]'),
     caption: $('.caption'),
@@ -78,12 +119,15 @@ function main() {
   }
   const toolbarButtons = () => [...ui.toolbar.querySelectorAll('button')]
   const confirmButtons = () => [...ui.confirm.querySelectorAll('button')]
+  const keyboardButtons = () => [...ui.keyboard.querySelectorAll('button')]
 
   // ------------------------------------------------------------------ estado
   let port = null
   let lastFrameAt = 0
   let micOn = false
   let confirmOpen = false
+  let keyboardOpen = false
+  let keyboardField = null
   let zoomTargets = []
   let selectedEl = null
   let lastField = null
@@ -148,8 +192,17 @@ function main() {
     scroller.scrollBy({ top: direction * innerHeight * 0.75, behavior: 'smooth' })
   }
 
-  function runToolbarAction(action) {
+  /** Ação de um botão da camada. Devolve true pra continuar no zoom. */
+  function runToolbarAction(action, el) {
     switch (action) {
+      case 'key':
+        return typeKey(el?.dataset.key)
+      case 'dictate':
+        send({ type: 'toggleMic' })
+        break
+      case 'closeKeyboard':
+        closeKeyboard()
+        break
       case 'mic':
         send({ type: 'toggleMic' })
         break
@@ -169,27 +222,75 @@ function main() {
       default:
         break
     }
+    return false
   }
-  // Mouse também funciona nos botões da barra/confirmação.
+  // Mouse também funciona nos botões da barra/teclado/confirmação.
   shadow.addEventListener('click', (event) => {
     const button = event.target.closest?.('button[data-action]')
-    if (button) runToolbarAction(button.dataset.action)
+    if (button) runToolbarAction(button.dataset.action, button)
+  })
+  // Clicar numa tecla com o mouse não deve tirar o foco do campo da página.
+  shadow.addEventListener('mousedown', (event) => {
+    if (event.target.closest?.('.keyboard button')) event.preventDefault()
   })
 
-  function activate(el) {
-    if (shadow.contains(el)) {
-      runToolbarAction(el.dataset.action)
-      return
+  // ------------------------------------------------------------- teclado
+  function openKeyboard(field) {
+    keyboardField = field
+    lastField = field
+    keyboardOpen = true
+    ui.keyboard.hidden = false
+    ui.toolbar.hidden = true
+    scheduleRender()
+  }
+  function closeKeyboard() {
+    keyboardOpen = false
+    keyboardField = null
+    ui.keyboard.hidden = true
+    ui.toolbar.hidden = false
+    if (engine.state.level === 1) {
+      suppressCancelToast = true
+      engine.cancelZoom()
     }
+    scheduleRender()
+  }
+  /** Tecla do teclado da página. Devolve true pra manter o zoom do grupo. */
+  function typeKey(key) {
+    const field = keyboardField?.isConnected ? keyboardField : currentField()
+    if (!field) {
+      toast('O campo de texto não está mais na página.')
+      closeKeyboard()
+      return false
+    }
+    if (key === 'CLEAR') {
+      openConfirm()
+      return false
+    }
+    if (key === 'ENTER') {
+      closeKeyboard()
+      submitField(field)
+      return false
+    }
+    pushUndo(field)
+    if (key === 'BACKSPACE') deleteBackward(field)
+    else insertText(field, key === 'SPACE' ? ' ' : key)
+    scheduleRender()
+    return !KEYS_THAT_CLOSE_ZOOM.has(key)
+  }
+
+  /** Clica/ativa um alvo. Devolve true pra continuar no zoom. */
+  function activate(el) {
+    if (shadow.contains(el)) return runToolbarAction(el.dataset.action, el)
     el.focus?.({ preventScroll: true })
     if (isEditable(el)) {
-      lastField = el
-      // Campo de texto escolhido: liga o microfone pra já poder ditar.
+      // Campo de texto escolhido: abre o teclado e liga o microfone, pra
+      // poder digitar pelas teclas ou falar.
+      openKeyboard(el)
       if (!micOn) send({ type: 'micOn' })
-      toast('Campo selecionado. Fale o texto, ou diga “pesquisar …”.')
-      return
+      return false
     }
     el.click?.()
+    return false
   }
 
   function pushUndo(field) {
@@ -282,11 +383,16 @@ function main() {
         toast('Nada para desfazer.')
         return true
       }
+      case 'KEYBOARD_OPEN':
+        if (field) openKeyboard(field)
+        else toast('Selecione um campo de texto primeiro.')
+        return true
+      case 'KEYBOARD_CLOSE':
+        closeKeyboard()
+        return true
       case 'TAB_BROWSER':
       case 'TAB_NOTES':
       case 'TAB_CALC':
-      case 'KEYBOARD_OPEN':
-      case 'KEYBOARD_CLOSE':
       case 'TO_TOPBAR':
         toast('Esse comando é do app Hands-Free, não do navegador.')
         return true
@@ -327,8 +433,7 @@ function main() {
         const targets = confirmOpen ? targetsFromElements(confirmButtons()) : zoomTargets
         const target =
           targets.find((candidate) => candidate.el === selectedEl) ?? pickTarget(targets, point, null)
-        if (target) activate(target.el)
-        return false
+        return target ? activate(target.el) : false
       },
       onCancel: () => {
         if (!suppressCancelToast) toast('Zoom cancelado.')
@@ -365,7 +470,7 @@ function main() {
 
     // Entrou no zoom: escaneia os alvos reais do quadrante (+ barra).
     if (view.level === 1 && previousLevel !== 1 && view.zoomRect) {
-      zoomTargets = scanTargets(view.zoomRect, toolbarButtons())
+      zoomTargets = scanTargets(view.zoomRect, keyboardOpen ? keyboardButtons() : toolbarButtons())
       if (!zoomTargets.length) {
         suppressCancelToast = true
         engine.cancelZoom()
@@ -434,15 +539,23 @@ function main() {
       }
     }
 
-    ui.pointer.hidden = !view.hasFace || !inContent
-    ui.pointer.style.left = `${view.pointer.x * innerWidth}px`
-    ui.pointer.style.top = `${view.pointer.y * innerHeight}px`
+    // Prévia do texto no teclado (só o final, que é onde a tecla entra).
+    if (keyboardOpen) {
+      const field = keyboardField?.isConnected ? keyboardField : null
+      const text = field ? getText(field) : ''
+      const tail = text.length > 120 ? `…${text.slice(-120)}` : text
+      if (ui.keyboardText.textContent !== tail) ui.keyboardText.textContent = tail
+      ui.dictateButton.textContent = micOn ? '⏹ Parar ditado' : '🎤 Ditar'
+      ui.dictateButton.classList.toggle('on', micOn)
+    }
 
     let badge = ''
     if (!view.hasFace) badge = 'Rosto não detectado — olhe para a câmera'
     else if (view.zone === 'topbar') badge = '↑ Rolando para cima — volte a cabeça ao centro'
     else if (view.zone === 'bottombar') badge = '↓ Rolando para baixo — volte a cabeça ao centro'
     else if (confirmOpen) badge = 'Aponte para Sim ou Não e pisque'
+    else if (keyboardOpen && view.level === 1) badge = 'Aponte para a tecla e pisque · “não” com a cabeça = voltar aos grupos'
+    else if (keyboardOpen) badge = 'Aponte para um grupo de letras e pisque · ou fale o texto'
     else if (view.level === 1) badge = 'Aponte para o item e pisque para clicar · “não” com a cabeça = voltar'
     else badge = 'Aponte para uma área e pisque para ampliar · incline muito para rolar'
     ui.badge.textContent = badge
