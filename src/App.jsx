@@ -13,7 +13,6 @@ import NotepadPanel from './components/NotepadPanel'
 import StatusBar from './components/StatusBar'
 import TopBar from './components/TopBar'
 
-const TAB_IDS = ['browser', 'notes', 'calc']
 const TAB_FIELDS = {
   browser: 'address-input',
   notes: 'notes-input',
@@ -48,7 +47,8 @@ export default function App() {
   const [voiceError, setVoiceError] = useState('')
   const [zoomTargets, setZoomTargets] = useState([])
 
-  const topBarRef = useRef(null)
+  const scrollUpRef = useRef(null)
+  const scrollDownRef = useRef(null)
   const contentRef = useRef(null)
   const scrollRef = useRef(null)
   const focusedFieldRef = useRef(null)
@@ -72,7 +72,13 @@ export default function App() {
       if (!field) return
       const alreadyFocused = document.activeElement === field
       field.focus()
-      if (alreadyFocused && !voiceRef.current?.listening) voiceRef.current?.start()
+      if (
+        alreadyFocused &&
+        config.VOICE_ENGINE === 'HANDY_SHORTCUT' &&
+        !voiceRef.current?.listening
+      ) {
+        voiceRef.current?.start()
+      }
     }, 0)
   }, [])
 
@@ -96,6 +102,13 @@ export default function App() {
     },
     [],
   )
+
+  const scrollPage = useCallback((direction) => {
+    scrollRef.current?.scrollBy({
+      top: direction * 520,
+      behavior: 'smooth',
+    })
+  }, [])
 
   const navigate = useCallback(
     (to) => {
@@ -155,10 +168,7 @@ export default function App() {
       switch (type) {
         case 'SCROLL_DOWN':
         case 'SCROLL_UP':
-          scrollRef.current?.scrollBy({
-            top: type === 'SCROLL_DOWN' ? 520 : -520,
-            behavior: 'smooth',
-          })
+          scrollPage(type === 'SCROLL_DOWN' ? 1 : -1)
           break
         case 'BACK':
           goBack()
@@ -210,7 +220,7 @@ export default function App() {
           break
       }
     },
-    [activateTab, evaluate, expression, goBack, pushPage, showToast, updateExpression],
+    [activateTab, evaluate, expression, goBack, pushPage, scrollPage, showToast, updateExpression],
   )
   executeCommandRef.current = executeCommand
 
@@ -230,7 +240,6 @@ export default function App() {
 
       const field = focusedFieldRef.current
       if (!field || !document.contains(field)) {
-        showToast(`Ouvido: “${text}” — clique em um campo para ditar.`)
         return
       }
 
@@ -262,6 +271,10 @@ export default function App() {
     onError: setVoiceError,
   })
   voiceRef.current = voice
+
+  useEffect(() => {
+    if (config.VOICE_ENGINE === 'WEB_SPEECH') voice.start()
+  }, [voice.start])
 
   const hands = useHandsFree({
     onActivate: (point) => {
@@ -308,7 +321,7 @@ export default function App() {
       target.click?.()
     },
     onCancel: () => showToast('Zoom cancelado.'),
-    onTopTab: (index) => activateTab(TAB_IDS[index] ?? 'browser'),
+    onScrollControl: (direction) => scrollPage(direction === 'up' ? -1 : 1),
   })
   handsRef.current = hands
 
@@ -423,7 +436,12 @@ export default function App() {
         !field.classList.contains('calc-key')
       ) {
         prepareDictation(field)
-        if (!voiceRef.current.listening) voiceRef.current.start()
+        if (
+          config.VOICE_ENGINE === 'HANDY_SHORTCUT' &&
+          !voiceRef.current.listening
+        ) {
+          voiceRef.current.start()
+        }
       }
     }
     document.addEventListener('focusin', onFocusIn)
@@ -462,8 +480,10 @@ export default function App() {
     const update = () => {
       const content = contentRef.current?.getBoundingClientRect()
       if (!content) return
-      if (hands.zone === 'topbar') {
-        setGridRect(topBarRef.current?.getBoundingClientRect() ?? null)
+      if (hands.zone === 'topbar' || hands.zone === 'bottombar') {
+        const control =
+          hands.zone === 'topbar' ? scrollUpRef.current : scrollDownRef.current
+        setGridRect(control?.getBoundingClientRect() ?? null)
         return
       }
       // O conteúdo do quadrante escolhido é ampliado visualmente (CSS
@@ -575,8 +595,8 @@ export default function App() {
   return (
     <div className="app">
       <TopBar
-        activeTab={activeTab}
-        onTab={activateTab}
+        scrollUpRef={scrollUpRef}
+        onScrollUp={() => scrollPage(-1)}
         micActive={voice.listening}
         onMic={voice.toggle}
         showMic={config.VOICE_ENGINE === 'WEB_SPEECH'}
@@ -596,6 +616,21 @@ export default function App() {
           {currentPanel}
         </div>
       </main>
+
+      {hands.level === 0 && hands.zone !== 'topbar' && (
+        <div className="scroll-controls" role="group" aria-label="Controles de rolagem">
+          <button
+            type="button"
+            ref={scrollDownRef}
+            className="scroll-controls__button"
+            aria-label="Rolar conteúdo para baixo"
+            title="Rolar para baixo"
+            onClick={() => scrollPage(1)}
+          >
+            ↓
+          </button>
+        </div>
+      )}
 
       <StatusBar
         view={hands}

@@ -1,14 +1,8 @@
 import config from '../config/env'
 
-const TABS = [
-  { id: 'browser', label: 'Navegador', hint: 'páginas e busca' },
-  { id: 'notes', label: 'Bloco de notas', hint: 'ditar textos' },
-  { id: 'calc', label: 'Calculadora', hint: 'contas por voz' },
-]
-
 export default function TopBar({
-  activeTab,
-  onTab,
+  scrollUpRef,
+  onScrollUp,
   micActive,
   onMic,
   showMic,
@@ -26,19 +20,18 @@ export default function TopBar({
         </div>
       </div>
 
-      <nav className="topbar__tabs" aria-label="Módulos">
-        {TABS.map((tab, index) => (
-          <button
-            key={tab.id}
-            className={`tab ${activeTab === tab.id ? 'tab--active' : ''}`}
-            onClick={() => onTab(tab.id)}
-            title={`${tab.label} — ${tab.hint}`}
-          >
-            <span className="tab__index">{index + 1}</span>
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </nav>
+      <div className="topbar__scroll">
+        <button
+          type="button"
+          ref={scrollUpRef}
+          className="topbar__scroll-up"
+          aria-label="Rolar conteúdo para cima"
+          title="Rolar para cima"
+          onClick={onScrollUp}
+        >
+          ↑
+        </button>
+      </div>
 
       <div className="topbar__actions">
         {showMic && (

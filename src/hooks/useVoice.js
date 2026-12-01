@@ -57,9 +57,10 @@ export function useVoice({ onTranscript, onCommand, onError } = {}) {
       const messages = {
         'not-allowed': 'Permissão de microfone negada. Libere o acesso no navegador.',
         'service-not-allowed': 'Serviço de fala bloqueado pelo navegador.',
-        network: 'Sem rede para o serviço de fala (ou use o modo Handy).',
+        network: 'Sem rede para o serviço de fala; tentando reconectar.',
       }
       reportError(messages[event.error] || `Erro de fala: ${event.error}`)
+      if (event.error === 'network') return
       wantListening.current = false
       recognitionRef.current = null
       setListening(false)
@@ -79,8 +80,12 @@ export function useVoice({ onTranscript, onCommand, onError } = {}) {
       recognition.start()
       setListening(true)
       setError('')
-    } catch {
-      // start() pode falhar se ainda estiver encerrando; onend reinicia.
+    } catch (error) {
+      wantListening.current = false
+      recognitionRef.current = null
+      setListening(false)
+      const message = error instanceof Error ? error.message : String(error)
+      reportError(`Não foi possível iniciar o reconhecimento: ${message}`)
     }
   }, [reportError])
 

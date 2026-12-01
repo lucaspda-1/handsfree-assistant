@@ -52,36 +52,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .topbar__brand strong { display: block; font-size: 16px; letter-spacing: .3px; }
 .topbar__brand small { display: block; color: var(--muted); font-size: 11px; }
 
-.topbar__tabs { display: flex; gap: 8px; flex: 1; }
-
-.tab {
+.topbar__scroll {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  justify-content: center;
+  flex: 1;
+}
+
+.topbar__scroll-up {
+  width: min(100%, 160px);
   min-height: 48px;
-  padding: 8px 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--accent);
   border-radius: 12px;
-  background: var(--panel);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
-}
-.tab:hover { border-color: var(--accent); }
-.tab--active {
-  background: rgba(56, 189, 248, .16);
-  border-color: var(--accent);
-  box-shadow: 0 0 18px rgba(56, 189, 248, .18);
-}
-.tab__index {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--panel-light);
+  background: rgba(56, 189, 248, .12);
   color: var(--accent-strong);
-  font-size: 12px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .topbar__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -148,6 +134,35 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .workspace__zoom-wrap {
   transition: transform 220ms ease;
   will-change: transform;
+}
+
+.scroll-controls {
+  position: fixed;
+  left: 50%;
+  bottom: 40px;
+  z-index: 41;
+  display: flex;
+  gap: 12px;
+  transform: translateX(-50%);
+}
+
+.scroll-controls__button {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: rgba(13, 27, 42, .94);
+  color: var(--accent-strong);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+}
+
+.scroll-controls__button:hover {
+  background: var(--panel-light);
 }
 
 .panel { max-width: 1060px; margin: 0 auto; }
@@ -521,8 +536,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
 @media (max-width: 1000px) {
   .topbar { flex-wrap: wrap; gap: 10px; }
-  .topbar__tabs { order: 3; width: 100%; }
-  .tab { flex: 1; justify-content: center; padding: 8px; }
+  .topbar__scroll { order: 3; width: 100%; }
   .calibration { width: 240px; }
 }
 

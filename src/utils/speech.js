@@ -11,8 +11,8 @@ export function normalizeSpeech(text) {
 }
 
 const COMMAND_PATTERNS = [
-  { type: 'SCROLL_DOWN', match: /^(rolar para baixo|role para baixo|rola para baixo|descer|ir para baixo|baixo)$/ },
-  { type: 'SCROLL_UP', match: /^(rolar para cima|role para cima|rola para cima|subir|ir para cima|cima)$/ },
+  { type: 'SCROLL_DOWN', match: /^(rolar para baixo|role para baixo|rola para baixo|para baixo|vai para baixo|va para baixo|descer|desce|desca|ir para baixo|baixo)$/ },
+  { type: 'SCROLL_UP', match: /^(rolar para cima|role para cima|rola para cima|para cima|vai para cima|va para cima|subir|sobe|suba|ir para cima|cima)$/ },
   { type: 'BACK', match: /^(voltar|volta|retornar|voltar pagina|go back)$/ },
   { type: 'DELETE_WORD', match: /^(apagar|apaga|deletar|backspace|apagar ultima palavra|apagar a ultima palavra)$/ },
   { type: 'CONFIRM', match: /^(confirmar|confirma|enter|enviar|pesquisar|buscar)$/ },

@@ -44,23 +44,24 @@ FACE_LANDMARKER_MODEL_URL=/models/face_landmarker.task
 | Piscar novamente no subquadrante | Clica no elemento sob ele e volta à grade principal |
 | Chacoalhar a cabeça (duas inversões rápidas de yaw) | Cancela o zoom |
 | Duas piscadas completas em sequência rápida | Cancela o zoom (aguarde ~1 s após ampliar para clicar) |
-| Inclinar a cabeça para cima | Ativa a grade 3x1 sobre a barra superior |
-| Piscar em Navegador / Bloco de notas / Calculadora | Abre o módulo, foca o campo principal e **dispara o Handy automaticamente** |
-| Falar | O Handy digita no campo focado; `confirmar`/`enter` envia |
-| Focar outro campo pela grade | Também reinicia o ditado naquele campo |
+| Inclinar a cabeça para cima além do limite dos quadrantes | Rola o conteúdo para cima; volte ao centro para repetir |
+| Inclinar a cabeça para baixo além do limite dos quadrantes | Rola o conteúdo para baixo; volte ao centro para repetir |
+| Dizer “abrir navegador”, “bloco de notas” ou “calculadora” | Abre o módulo e foca o campo principal |
+| Falar (modo `WEB_SPEECH`) | O reconhecimento inicia ao abrir o app e fica ativo; o texto vai para o campo focado |
+| Falar (modo `HANDY_SHORTCUT`) | O Handy digita no campo focado; `confirmar`/`enter` envia |
 
 ### Fluxo hands-free recomendado
 
-1. Incline a cabeça para cima e pisque em **Bloco de notas** (ou em **Calculadora** / **Navegador**).
-2. O campo principal já recebe o foco e o app dispara o atalho do Handy pelo bridge (`POST http://127.0.0.1:8765/trigger`).
-3. Fale o texto da nota, a conta ou o endereço; use `confirmar`, `voltar`, `apagar` etc. para comandos.
-4. Para mudar de módulo, incline a cabeça e pisque na aba desejada: o foco e o ditado são renovados automaticamente.
+1. Abra o app no Chrome ou Edge e permita o acesso ao microfone. Em `WEB_SPEECH`, o reconhecimento começa automaticamente; o botão **Ouvindo** permite pará-lo ou reiniciá-lo.
+2. Diga **“abrir bloco de notas”** (ou **“abrir calculadora”** / **“abrir navegador”**) para mudar de módulo e focar o campo principal.
+3. Diga o texto ou um comando, como **“para baixo”**, **“confirmar”** ou **“voltar”**. O reconhecimento de comandos continua ativo mesmo sem um campo focado.
+4. As abas foram substituídas por controles de rolagem; use comandos de voz para mudar de módulo.
 
-No modo `HANDY_SHORTCUT` não há mais botão **Falar** — o botão só aparece com `VOICE_ENGINE=WEB_SPEECH`, como reserva para o navegador pedir permissão do microfone.
+No modo `HANDY_SHORTCUT`, a voz é reconhecida pelo app Handy externo; o atalho é disparado ao focar um campo, e o bridge é necessário para acionar o Handy.
 
 ### Comandos de voz reservados
 
-`rolar para baixo`, `rolar para cima`, `voltar`, `apagar` (última palavra), `confirmar`/`enter`, `cancelar`, `abrir navegador`, `abrir bloco de notas`, `abrir calculadora`, `microfone`, `barra superior`.
+`para baixo`/`rolar para baixo`, `para cima`/`rolar para cima`, `voltar`, `apagar` (última palavra), `confirmar`/`enter`, `cancelar`, `abrir navegador`, `abrir bloco de notas`, `abrir calculadora`, `microfone`, `barra superior`.
 
 Na calculadora, expressões em português são entendidas: **“vinte e cinco vezes quatro”** → `25 * 4` → `100`.
 

@@ -26,13 +26,13 @@ const EMPTY_METRICS = {
  * Máquina de estados da interação mãos-livres:
  *  - nível 0: grade 3x2 sobre a área de trabalho
  *  - nível 1: subgrade 3x2 dentro do quadrante escolhido
- *  - zona "topbar": grade 3x1 sobre a barra superior (abas)
+ *  - zonas "topbar"/"bottombar": ações de rolagem selecionadas com piscada
  *
  * Piscada longa confirma; dupla piscada ou chacoalhão cancelam o zoom.
  */
-export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
-  const callbacks = useRef({ onActivate, onCancel, onTopTab })
-  callbacks.current = { onActivate, onCancel, onTopTab }
+export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
+  const callbacks = useRef({ onActivate, onCancel, onScrollControl })
+  callbacks.current = { onActivate, onCancel, onScrollControl }
 
   const state = useRef({
     pointer: { x: 0.5, y: 0.5 },
@@ -103,19 +103,18 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
     (now, index, col, row) => {
       const current = state.current
 
-      // Dupla piscada rápida: cancela o zoom em vez de aplicar outro clique.
-      if (now - current.lastBlinkAt < config.DOUBLE_BLINK_MS) {
+      // Dupla piscada cancela apenas um zoom ativo, não uma ação de rolagem.
+      if (
+        current.level === 1 &&
+        now - current.lastBlinkAt < config.DOUBLE_BLINK_MS
+      ) {
         current.lastBlinkAt = 0
         cancelZoom()
         return
       }
       current.lastBlinkAt = now
 
-      if (current.zone === 'topbar') {
-        callbacks.current.onTopTab?.(index)
-        current.zone = 'content'
-        current.level = 0
-        current.zoomRect = null
+      if (current.zone === 'topbar' || current.zone === 'bottombar') {
         return
       }
 
@@ -170,10 +169,26 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
       if (current.level === 0) {
         const topbarPitch = Math.abs(config.TOPBAR_HEAD_PITCH)
         const upward = Math.sign(config.TOPBAR_HEAD_PITCH || 1) * pitch
+        let nextZone = current.zone
         if (upward > topbarPitch) {
-          current.zone = 'topbar'
+          nextZone = 'topbar'
+        } else if (upward < -topbarPitch) {
+          nextZone = 'bottombar'
         } else if (current.zone === 'topbar' && upward < topbarPitch * 0.7) {
-          current.zone = 'content'
+          nextZone = 'content'
+        } else if (
+          current.zone === 'bottombar' &&
+          upward > -topbarPitch * 0.7
+        ) {
+          nextZone = 'content'
+        }
+        if (nextZone !== current.zone) {
+          current.zone = nextZone
+          if (nextZone === 'topbar') {
+            callbacks.current.onScrollControl?.('up')
+          } else if (nextZone === 'bottombar') {
+            callbacks.current.onScrollControl?.('down')
+          }
         }
       }
 
@@ -185,7 +200,7 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         // sensibilidade e travaria o cursor dentro do zoom.
         let x = clamp01(0.5 + yaw * config.HEAD_SENSITIVITY_X)
         let y =
-          current.zone === 'topbar'
+          current.zone !== 'content'
             ? 0.5
             : clamp01(0.5 - pitch * config.HEAD_SENSITIVITY_Y)
         if (current.level === 1 && current.zoomRect) {
@@ -209,9 +224,10 @@ export function useHandsFree({ onActivate, onCancel, onTopTab } = {}) {
         col = Math.min(2, Math.floor(localX * 3))
         row = Math.min(1, Math.floor(localY * 2))
       } else {
-        col = Math.min(2, Math.floor(current.pointer.x * 3))
+        const columns = current.zone === 'content' ? 3 : 1
+        col = Math.min(columns - 1, Math.floor(current.pointer.x * columns))
         row =
-          current.zone === 'topbar'
+          current.zone !== 'content'
             ? 0
             : Math.min(1, Math.floor(current.pointer.y * 2))
       }
