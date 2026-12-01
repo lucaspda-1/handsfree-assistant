@@ -38,7 +38,7 @@ export function matchPanelCommand(text) {
   if (/^(proxima aba|aba seguinte|proxima guia|trocar de aba|trocar aba|outra aba)$/.test(normalized)) {
     return { action: 'nextTab' }
   }
-  if (/^(aba anterior|guia anterior)$/.test(normalized)) {
+  if (/^(aba anterior|guia anterior|voltar aba|volta aba|voltar a aba|voltar uma aba|voltar de aba|voltar para a aba anterior|voltar pra aba anterior|ir para a aba anterior)$/.test(normalized)) {
     return { action: 'prevTab' }
   }
   if (/^(recarregar|recarrega|recarregar pagina|atualizar|atualizar pagina|atualiza)$/.test(normalized)) {

@@ -219,7 +219,7 @@ function main() {
         send({ type: 'toggleMic' })
         break
       case 'back':
-        history.back()
+        send({ type: 'tab', action: 'back' })
         break
       case 'newTab':
       case 'nextTab':
@@ -612,6 +612,18 @@ function main() {
   }, 500)
 
   // ------------------------------------------------------------------ painel
+  const announce = () => {
+    try {
+      chrome.runtime.sendMessage({ type: 'pageReady' }).catch(() => {})
+    } catch {
+      // extensão recarregada: este script antigo já não fala com ela
+    }
+  }
+  announce()
+  addEventListener('pageshow', (event) => {
+    if (event.persisted) announce()
+  })
+
   chrome.runtime.onConnect.addListener((newPort) => {
     if (newPort.name !== 'handsfree') return
     port = newPort

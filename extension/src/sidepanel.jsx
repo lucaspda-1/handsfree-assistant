@@ -17,12 +17,18 @@ function useActiveTabConnection({ onContentMessage }) {
   const portRef = useRef(null)
   const windowIdRef = useRef(null)
   const connectingRef = useRef(false)
+  const reconnectPendingRef = useRef(false)
   const [connection, setConnection] = useState({ state: 'connecting', url: '' })
   const onMessageRef = useRef(onContentMessage)
   onMessageRef.current = onContentMessage
 
   const connect = useCallback(async () => {
-    if (connectingRef.current) return
+    if (connectingRef.current) {
+      // Já conectando (ex.: página voltou do cache no meio): refaz no fim,
+      // em vez de perder o pedido.
+      reconnectPendingRef.current = true
+      return
+    }
     connectingRef.current = true
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
@@ -86,6 +92,10 @@ function useActiveTabConnection({ onContentMessage }) {
       setConnection({ state: port ? 'connected' : 'unavailable', url: tab.url ?? '' })
     } finally {
       connectingRef.current = false
+      if (reconnectPendingRef.current) {
+        reconnectPendingRef.current = false
+        setTimeout(() => connectRef.current(), 0)
+      }
     }
   }, [])
   const connectRef = useRef(connect)
@@ -102,11 +112,26 @@ function useActiveTabConnection({ onContentMessage }) {
     const onUpdated = (tabId, info, tab) => {
       if (info.status === 'complete' && tab.active && tab.windowId === windowIdRef.current) connect()
     }
+    // A página avisa quando carrega OU volta do cache de navegação
+    // (voltar/avançar): nesse caso o Chrome não roda o script de novo e nem
+    // sempre dispara onUpdated, e a conexão antiga já caiu — sem este aviso,
+    // o segundo "voltar" se perdia.
+    const onRuntimeMessage = (message, sender) => {
+      if (
+        message?.type === 'pageReady' &&
+        sender.tab?.active &&
+        (windowIdRef.current == null || sender.tab.windowId === windowIdRef.current)
+      ) {
+        connect()
+      }
+    }
     chrome.tabs.onActivated.addListener(onActivated)
     chrome.tabs.onUpdated.addListener(onUpdated)
+    chrome.runtime.onMessage.addListener(onRuntimeMessage)
     return () => {
       chrome.tabs.onActivated.removeListener(onActivated)
       chrome.tabs.onUpdated.removeListener(onUpdated)
+      chrome.runtime.onMessage.removeListener(onRuntimeMessage)
       portRef.current?.disconnect()
     }
   }, [connect])
@@ -151,6 +176,18 @@ async function pressRealKey(tabId, key, code, keyCode) {
 }
 
 let windowStateBeforeFullscreen = 'normal'
+
+// Voltar/avançar pelo painel: funciona mesmo enquanto a conexão com a página
+// está sendo refeita depois de uma navegação.
+async function goHistory(tabId, direction) {
+  try {
+    if (direction < 0) await chrome.tabs.goBack(tabId)
+    else await chrome.tabs.goForward(tabId)
+    return null
+  } catch {
+    return direction < 0 ? 'Não há página anterior.' : 'Não há página seguinte.'
+  }
+}
 
 async function runTabAction(action, extra = {}, send = () => {}) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
@@ -207,6 +244,9 @@ async function runTabAction(action, extra = {}, send = () => {}) {
     case 'reload':
       if (tab?.id) await chrome.tabs.reload(tab.id)
       return null
+    case 'back':
+    case 'forward':
+      return tab?.id ? goHistory(tab.id, action === 'back' ? -1 : 1) : null
     case 'search':
       if (tab?.id) await chrome.tabs.update(tab.id, { url: searchUrl(extra.query) })
       return `Pesquisando: ${extra.query}`
@@ -291,6 +331,11 @@ function SidePanel() {
           return
         }
         const command = matchVoiceCommand(text)
+        if (command?.type === 'BACK' || command?.type === 'FORWARD') {
+          const action = command.type === 'BACK' ? 'back' : 'forward'
+          runTabAction(action, {}, send).then((message) => message && send({ type: 'toast', text: message }))
+          return
+        }
         if (command?.type === 'STOP_DICTATION' || command?.type === 'MIC_TOGGLE') {
           voiceRef.current?.stop()
           return
