@@ -24,13 +24,10 @@ python3 -m venv .venv
 .venv/bin/python bridge/handy_bridge.py
 ```
 
-## Estado das branches (nenhuma mesclada em `main`)
+## Estado das branches
 
-- `main` — estado original do Lucas, bem mais limitado que as outras.
-- `fix/voice-recognition-restart` — correções de piscada/voz/zoom em cima da `main`.
-- `test/head-navigation-zoom` — em cima da anterior + rolagem por inclinação (do Lucas) + ajustes meus.
-- `feature/virtual-keyboard` — tudo acima + teclado virtual em 2 níveis, comandos de voz de edição, calculadora por voz com mira direta.
-- **`feature/chrome-extension`** (a mais completa) — tudo acima + extensão do Chrome em `extension/` (painel lateral com câmera/voz, controle de páginas reais, teclado e calculadora na página, comandos de aba). O motor de cursor/piscada/"não" foi extraído para `src/core/handsFreeEngine.js` e é compartilhado entre app e extensão. Build: `npm run build:ext` → carregar `extension/dist` sem compactação. **Use esta branch como ponto de partida.**
+- **`main`** — **use esta como ponto de partida.** Desde 2026-12-01 está igual à `feature/chrome-extension` (fast-forward, sem merge commit): app web completo + extensão do Chrome em `extension/` (painel lateral com câmera/voz, controle de páginas reais, teclado e calculadora na página, comandos de aba). O motor de cursor/piscada/"não" fica em `src/core/handsFreeEngine.js`, compartilhado entre app e extensão. Build da extensão: `npm run build:ext` → carregar `extension/dist` sem compactação.
+- `feature/chrome-extension`, `feature/virtual-keyboard`, `test/head-navigation-zoom`, `fix/voice-recognition-restart` — branches de trabalho antigas, todas já contidas na `main`.
 
 Antes de decidir por onde continuar, rodar `git log --oneline --all --graph` pra confirmar que esse resumo ainda bate (pode ter mudado desde a última sessão).
 
@@ -45,7 +42,7 @@ Antes de decidir por onde continuar, rodar `git log --oneline --all --graph` pra
 
 ## Pontos de atenção / não testados ainda
 
-- Teclado virtual, comandos de voz, calculadora por voz e mira direta na calculadora foram testados pelo usuário com câmera/microfone reais (sessão de 2026-12-01). Ainda sem teste formal: zoom em página longa rolada no navegador e o "não" com a cabeça em câmeras com FPS baixo.
+- Testado e confirmado pelo usuário com câmera/microfone reais (2026-12-01): teclado virtual (app e extensão), comandos de voz, "apagar" repetido, calculadora (app e extensão), mira direta e o "não" com a cabeça na calibragem atual (3 viradas rápidas). Zoom do app em página longa rolada: não testado (usuário optou por não testar).
 - **Comportamento da voz após queda de rede** (`src/hooks/useVoice.js`, erro `network` no `onerror`) — foi pedido pro usuário testar manualmente, resultado não documentado aqui.
 - Sem calibração guiada nem botão de recentralizar a mira (o centro assume cabeça reta pra câmera), sem botão de pausar o rastreamento. O cursor já tem zona morta contínua + suavização (`useHandsFree.js`) — ver `RELATORIO-TECNICO.md` se existir (pode estar desatualizado nisso).
 - Reconhecimento de voz (`VOICE_ENGINE=WEB_SPEECH`, padrão) usa a Web Speech API do navegador — em Chrome, isso envia o áudio pros servidores da Google. A imagem da webcam nunca sai do dispositivo (só processamento local), mas o áudio pode sair. O microfone **não** liga sozinho: botão "Trocar para microfone" no topo da área de trabalho ou "Ditar" no teclado.
