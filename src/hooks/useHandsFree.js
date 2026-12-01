@@ -233,23 +233,26 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
       }
       const index = row * 3 + col
 
-      // Chacoalhão: duas inversões rápidas de yaw cancelam o zoom.
-      if (Math.abs(yaw) > 0.25) {
+      // Chacoalhão: uma inversão rápida de yaw cancela o zoom. Limiares mais
+      // tolerantes que a versão original (que exigia 2 inversões acima de
+      // 14° em até 450ms cada — na prática quase impossível de disparar de
+      // forma confiável com câmeras/FPS variáveis).
+      if (Math.abs(yaw) > 0.16) {
         const samples = current.yawSamples
         const last = samples[samples.length - 1]
-        if (!last || now - last.t > 40) samples.push({ value: yaw, t: now })
-        while (samples.length && now - samples[0].t > 900) samples.shift()
+        if (!last || now - last.t > 30) samples.push({ value: yaw, t: now })
+        while (samples.length && now - samples[0].t > 1100) samples.shift()
         let flips = 0
         for (let i = 1; i < samples.length; i += 1) {
           const before = samples[i - 1]
           const after = samples[i]
           const delta = after.t - before.t
-          if (before.value * after.value < 0 && delta > 50 && delta < 450) {
+          if (before.value * after.value < 0 && delta > 30 && delta < 650) {
             flips += 1
           }
         }
         if (
-          flips >= 2 &&
+          flips >= 1 &&
           now > current.shakeCooldownUntil &&
           current.level === 1
         ) {
