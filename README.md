@@ -90,6 +90,28 @@ Fala que não for conta é ignorada com um aviso ("Não entendi a conta") — nu
 
 Na calculadora, expressões em português são entendidas: **“vinte e cinco vezes quatro”** → `25 * 4` → `100`.
 
+## Extensão do Chrome (navegador de verdade)
+
+A pasta `extension/` tem uma extensão (Manifest V3) que leva o mesmo controle por cabeça, piscada e voz para o **Chrome real**: Google, YouTube, abas, links e campos de qualquer site.
+
+```bash
+npm run build:ext   # gera extension/dist
+```
+
+1. Abra `chrome://extensions`, ligue o **Modo do desenvolvedor** e clique em **Carregar sem compactação** → `extension/dist`.
+2. Fixe o ícone **Hands-Free Assistente** e clique nele: abre o painel lateral (câmera, microfone, status).
+3. Na primeira vez, se o painel acusar permissão, use **Abrir página de permissão** e libere câmera e microfone.
+4. Depois de mudar o código: `npm run build:ext` e ↻ no cartão da extensão.
+
+O que ela faz:
+
+- Grade 3×2 por cima da página; piscar amplia um quadrante e destaca os links/botões reais dali; piscar de novo clica. "Não" com a cabeça (3 viradas rápidas) volta; inclinar muito rola.
+- Barra no topo da página: 🎤 Microfone · ← Voltar · ＋ Nova aba · ⇥ Próxima aba · 🧮 Calculadora.
+- Selecionar um campo de texto abre um teclado na página (grupo escolhido ocupa a tela, ⌫ em todos os grupos) e liga o microfone.
+- Voz: "pesquisar …", "abrir youtube", "nova aba", "fechar aba", "próxima aba", "aba anterior", "voltar aba"/"voltar" (página anterior), "tela cheia" (no YouTube, o vídeo), ditado com "apagar", "apagar tudo", "desfazer", "confirmar", e "abrir calculadora".
+
+Limitações: não funciona em páginas `chrome://` nem na Chrome Web Store; a tela cheia do YouTube usa a permissão de depuração do Chrome (aparece por um instante a faixa "começou a depurar este navegador"); o áudio do ditado vai para o serviço de fala do Chrome (Google), a imagem da câmera nunca sai do computador.
+
 ## Configuração (`.env`)
 
 Todas as variáveis podem ser escritas com ou sem o prefixo `VITE_` (ex.: `VITE_HEAD_SENSITIVITY_X`). O `vite.config.js` lê o `.env` e injeta os valores no app; edições exigem reiniciar o servidor.

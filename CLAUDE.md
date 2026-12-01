@@ -29,7 +29,8 @@ python3 -m venv .venv
 - `main` — estado original do Lucas, bem mais limitado que as outras.
 - `fix/voice-recognition-restart` — correções de piscada/voz/zoom em cima da `main`.
 - `test/head-navigation-zoom` — em cima da anterior + rolagem por inclinação (do Lucas) + ajustes meus.
-- **`feature/virtual-keyboard`** (branch atual, a mais completa) — tudo acima + teclado virtual em 2 níveis, comandos de voz de edição, calculadora por voz com mira direta. **Use esta branch como ponto de partida.**
+- `feature/virtual-keyboard` — tudo acima + teclado virtual em 2 níveis, comandos de voz de edição, calculadora por voz com mira direta.
+- **`feature/chrome-extension`** (a mais completa) — tudo acima + extensão do Chrome em `extension/` (painel lateral com câmera/voz, controle de páginas reais, teclado e calculadora na página, comandos de aba). O motor de cursor/piscada/"não" foi extraído para `src/core/handsFreeEngine.js` e é compartilhado entre app e extensão. Build: `npm run build:ext` → carregar `extension/dist` sem compactação. **Use esta branch como ponto de partida.**
 
 Antes de decidir por onde continuar, rodar `git log --oneline --all --graph` pra confirmar que esse resumo ainda bate (pode ter mudado desde a última sessão).
 
