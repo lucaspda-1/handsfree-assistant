@@ -19,19 +19,57 @@ const GROUPS = [
   {
     id: 5,
     label: 'Números · espaço · apagar · confirmar',
-    keys: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ', 'BACKSPACE', 'ENTER'],
+    keys: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ', 'BACKSPACE', 'CLEAR', 'ENTER'],
   },
 ]
 
-const KEY_LABELS = { ' ': 'Espaço', BACKSPACE: '⌫', ENTER: '↵' }
+const KEY_LABELS = { ' ': 'Espaço', BACKSPACE: '⌫', CLEAR: 'Limpar', ENTER: '↵' }
 
-export default function VirtualKeyboard({ onKey, onClose, showPreview, activeGroup = -1 }) {
+// Teclas que mantêm o zoom aberto depois de selecionadas (data-keep-zoom),
+// pra pessoa digitar várias teclas do mesmo grupo seguidas. O ENTER fica de
+// fora: confirmar costuma encerrar a digitação, então volta pros grupos.
+const CLOSES_ZOOM = new Set(['ENTER'])
+
+/**
+ * Prévia do que está sendo digitado. Fica FORA da área ampliada pelo zoom
+ * (renderizada pelo App entre a barra superior e a área de trabalho), então
+ * continua visível e no mesmo tamanho enquanto a pessoa escolhe uma tecla
+ * dentro do zoom. Não é clicável, então não entra no escaneamento de alvos.
+ */
+export function KeyboardPreview({ label, value }) {
+  return (
+    <div className="keyboard-preview" aria-live="polite">
+      <span className="keyboard-preview__label">{label}</span>
+      <div className="keyboard-preview__text">
+        {value ? (
+          <span className="keyboard-preview__value">{value}</span>
+        ) : (
+          <span className="keyboard-preview__placeholder">Nada digitado ainda</span>
+        )}
+        <span className="keyboard-preview__caret" aria-hidden="true" />
+      </div>
+    </div>
+  )
+}
+
+export default function VirtualKeyboard({
+  onKey,
+  onClose,
+  showPreview,
+  activeGroup = -1,
+  clearPending = false,
+  onClearConfirm,
+  onClearCancel,
+}) {
   return (
     <section className="keyboard-panel" aria-label="Teclado virtual">
       <div className="keyboard-panel__header">
         <div>
           <h1>Teclado virtual</h1>
-          <p>Olhe pro grupo de letras e pisque; o zoom mostra as teclas pra escolher uma.</p>
+          <p>
+            Olhe pro grupo de letras e pisque; o zoom mostra as teclas pra escolher uma.
+            Chacoalhe a cabeça pra voltar aos grupos.
+          </p>
         </div>
         <button className="button button--ghost" onClick={onClose}>
           Fechar teclado
@@ -44,21 +82,52 @@ export default function VirtualKeyboard({ onKey, onClose, showPreview, activeGro
             className={`keyboard-group ${group.id === activeGroup ? 'keyboard-group--active' : ''}`}
             key={group.id}
           >
-            <div className="keyboard-group__keys">
-              {group.keys.map((key) => (
+            {clearPending && group.keys.includes('CLEAR') ? (
+              // Confirmação do LIMPAR no lugar das teclas do próprio grupo:
+              // a pessoa continua no mesmo zoom e escolhe com a cabeça +
+              // piscada, igual a uma tecla (nada de window.confirm, que não
+              // dá pra responder sem as mãos).
+              <div className="keyboard-group__keys keyboard-confirm" role="alertdialog" aria-label="Confirmar limpeza">
+                <p className="keyboard-confirm__question">Apagar todo o texto?</p>
                 <button
-                  key={key}
                   type="button"
-                  className={`keyboard__key ${KEY_LABELS[key] ? 'keyboard__key--wide' : ''}`}
-                  onClick={() => onKey(key)}
+                  data-keep-zoom
+                  className="keyboard-confirm__button keyboard-confirm__button--danger"
+                  onClick={onClearConfirm}
                 >
-                  {KEY_LABELS[key] ?? key}
+                  Sim, apagar tudo
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  data-keep-zoom
+                  className="keyboard-confirm__button"
+                  onClick={onClearCancel}
+                >
+                  Não, manter
+                </button>
+              </div>
+            ) : (
+              <div className="keyboard-group__keys">
+                {group.keys.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    data-keep-zoom={CLOSES_ZOOM.has(key) ? undefined : ''}
+                    className={`keyboard__key ${KEY_LABELS[key] ? 'keyboard__key--wide' : ''} ${
+                      key === 'CLEAR' ? 'keyboard__key--danger' : ''
+                    }`}
+                    onClick={() => onKey(key)}
+                  >
+                    {KEY_LABELS[key] ?? key}
+                  </button>
+                ))}
+              </div>
+            )}
             {showPreview && (
               <div className="keyboard-group__preview" aria-hidden="true">
-                <span>{group.label}</span>
+                <span>
+                  {clearPending && group.keys.includes('CLEAR') ? 'Apagar tudo?' : group.label}
+                </span>
               </div>
             )}
           </div>

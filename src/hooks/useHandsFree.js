@@ -28,7 +28,9 @@ const EMPTY_METRICS = {
  *  - nível 1: subgrade 3x2 dentro do quadrante escolhido
  *  - zonas "topbar"/"bottombar": ações de rolagem selecionadas com piscada
  *
- * Piscada longa confirma; dupla piscada ou chacoalhão cancelam o zoom.
+ * Piscada longa confirma; chacoalhão (ou o botão/comando de voz "cancelar")
+ * cancela o zoom. Não há mais dupla piscada: ela era confundida com a
+ * piscada de seleção logo depois de entrar no zoom.
  */
 export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
   const callbacks = useRef({ onActivate, onCancel, onScrollControl })
@@ -42,7 +44,7 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
     selectedIndex: 0,
     closedAt: 0,
     closed: false,
-    lastBlinkAt: 0,
+    awaitingOpen: false,
     cooldownUntil: 0,
     yawSamples: [],
     shakeCooldownUntil: 0,
@@ -93,26 +95,14 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
     current.level = 0
     current.zone = 'content'
     current.zoomRect = null
-    current.lastBlinkAt = 0
     current.yawSamples = []
     publish({ level: 0, zone: 'content', zoomRect: null, progress: 0 })
     if (hadZoom) callbacks.current.onCancel?.()
   }, [publish])
 
   const completeBlink = useCallback(
-    (now, index, col, row) => {
+    (col, row) => {
       const current = state.current
-
-      // Dupla piscada cancela apenas um zoom ativo, não uma ação de rolagem.
-      if (
-        current.level === 1 &&
-        now - current.lastBlinkAt < config.DOUBLE_BLINK_MS
-      ) {
-        current.lastBlinkAt = 0
-        cancelZoom()
-        return
-      }
-      current.lastBlinkAt = now
 
       if (current.zone === 'topbar' || current.zone === 'bottombar') {
         return
@@ -120,6 +110,9 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
 
       if (current.level === 0) {
         current.level = 1
+        // Descarta o movimento feito pra escolher o quadrante, senão ele
+        // poderia ser lido como chacoalhão logo ao entrar no zoom.
+        current.yawSamples = []
         current.zoomRect = {
           x: col / 3,
           y: row / 2,
@@ -135,20 +128,23 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
 
       const rect = current.zoomRect
       if (rect) {
-        const localX = clamp01((current.pointer.x - rect.x) / rect.w)
-        const localY = clamp01((current.pointer.y - rect.y) / rect.h)
-        const subCol = Math.min(2, Math.floor(localX * 3))
-        const subRow = Math.min(1, Math.floor(localY * 2))
-        const point = {
-          x: rect.x + ((subCol + 0.5) / 3) * rect.w,
-          y: rect.y + ((subRow + 0.5) / 2) * rect.h,
-        }
-        callbacks.current.onActivate?.(point)
+        // Usa a posição REAL do ponteiro — a mesma que o App usa pra destacar
+        // o alvo. Antes o ponto era "arredondado" pro centro de uma das 6
+        // subcélulas 3x2, então o clique ia pro alvo mais próximo desse
+        // centro, não pro alvo destacado (ex.: destaque no LIMPAR, clique no
+        // ⌫ vizinho), e grupos com mais de 6 teclas tinham teclas
+        // inalcançáveis.
+        const point = { x: current.pointer.x, y: current.pointer.y }
+        // onActivate devolve true quando o alvo pede pra continuar no zoom
+        // (ex.: teclas do teclado virtual, pra digitar várias letras do
+        // mesmo grupo sem voltar à visão geral a cada uma).
+        const keepZoom = callbacks.current.onActivate?.(point)
+        if (keepZoom) return
       }
       current.level = 0
       current.zoomRect = null
     },
-    [cancelZoom],
+    [],
   )
 
   const handleFrame = useCallback(
@@ -231,31 +227,49 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
             ? 0
             : Math.min(1, Math.floor(current.pointer.y * 2))
       }
-      const index = row * 3 + col
-
-      // Chacoalhão: uma inversão rápida de yaw cancela o zoom. Limiares mais
-      // tolerantes que a versão original (que exigia 2 inversões acima de
-      // 14° em até 450ms cada — na prática quase impossível de disparar de
-      // forma confiável com câmeras/FPS variáveis).
-      if (Math.abs(yaw) > 0.16) {
-        const samples = current.yawSamples
-        const last = samples[samples.length - 1]
-        if (!last || now - last.t > 30) samples.push({ value: yaw, t: now })
-        while (samples.length && now - samples[0].t > 1100) samples.shift()
-        let flips = 0
+      // Chacoalhão ("não" com a cabeça) cancela o zoom. Detecção RELATIVA:
+      // procura idas e voltas rápidas do yaw em torno de onde a cabeça já
+      // está, em vez de exigir que ela cruze ±9° do centro da câmera (a
+      // versão anterior falhava pra quem fica com a cabeça um pouco virada
+      // ou faz um "não" curto). Conta inversões de direção com amplitude de
+      // pelo menos SHAKE_SWING, e cada volta precisa ser RÁPIDA
+      // (SHAKE_MAX_SWING_MS) — é isso que separa o "não" de quem só está
+      // ajustando a mira entre teclas vizinhas, que é mais lento. 2 inversões
+      // rápidas seguidas (ex.: direita→esquerda→direita) = chacoalhão. Uma só
+      // não basta, pra não cancelar quando a pessoa só olha pro lado e volta.
+      const SHAKE_SWING = 0.16 // rad (~9°) entre um extremo e o seguinte
+      const SHAKE_MAX_SWING_MS = 400
+      const SHAKE_WINDOW_MS = 1200
+      const SHAKE_REVERSALS = 2
+      const samples = current.yawSamples
+      samples.push({ value: yaw, t: now })
+      while (samples.length && now - samples[0].t > SHAKE_WINDOW_MS) samples.shift()
+      if (current.level === 1 && now > current.shakeCooldownUntil && samples.length > 3) {
+        let reversals = 0
+        let direction = 0
+        let extreme = samples[0].value
+        let extremeT = samples[0].t
         for (let i = 1; i < samples.length; i += 1) {
-          const before = samples[i - 1]
-          const after = samples[i]
-          const delta = after.t - before.t
-          if (before.value * after.value < 0 && delta > 30 && delta < 650) {
-            flips += 1
+          const { value, t } = samples[i]
+          if (direction >= 0 && value > extreme) {
+            extreme = value
+            extremeT = t
+            direction = 1
+          } else if (direction <= 0 && value < extreme) {
+            extreme = value
+            extremeT = t
+            direction = -1
+          } else if (Math.abs(value - extreme) >= SHAKE_SWING) {
+            // Voltou pelo menos SHAKE_SWING a partir do último extremo:
+            // inversão de direção. Só conta se a volta foi rápida; uma volta
+            // lenta quebra a sequência.
+            reversals = t - extremeT <= SHAKE_MAX_SWING_MS ? reversals + 1 : 0
+            direction = -direction
+            extreme = value
+            extremeT = t
           }
         }
-        if (
-          flips >= 1 &&
-          now > current.shakeCooldownUntil &&
-          current.level === 1
-        ) {
+        if (reversals >= SHAKE_REVERSALS) {
           current.shakeCooldownUntil = now + 1500
           cancelZoom()
         }
@@ -283,18 +297,26 @@ export function useHandsFree({ onActivate, onCancel, onScrollControl } = {}) {
         : earClosed
 
       let progress = 0
-      if (closed) {
+      // Depois de uma piscada confirmada, só conta a próxima quando o olho
+      // abrir de novo — senão manter o olho fechado repetiria a ação a cada
+      // BLINK_HOLD_DURATION_MS (ex.: digitar a mesma letra várias vezes
+      // agora que o zoom do teclado não fecha sozinho).
+      if (closed && current.awaitingOpen) {
+        // Olho ainda fechado desde a última confirmação: não acumula.
+      } else if (closed) {
         if (!current.closedAt) current.closedAt = now
         progress = clamp01(
           (now - current.closedAt) / config.BLINK_HOLD_DURATION_MS,
         )
         if (progress >= 1 && now >= current.cooldownUntil) {
-          completeBlink(now, index, col, row)
+          completeBlink(col, row)
           current.closedAt = 0
           progress = 0
           current.cooldownUntil = now + 180
+          current.awaitingOpen = true
         }
       } else {
+        current.awaitingOpen = false
         if (current.closedAt) current.cooldownUntil = now + 120
         current.closedAt = 0
         const smoothing = 0.08

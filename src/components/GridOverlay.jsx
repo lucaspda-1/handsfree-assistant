@@ -32,7 +32,7 @@ export default function GridOverlay({
           </div>
         )}
         <div className="grid-overlay__badge grid-overlay__badge--floating">
-          NÍVEL 2 · olhe pro item e pisque para clicar · dupla piscada/chacoalhão = cancelar
+          NÍVEL 2 · olhe pro item e pisque para clicar · chacoalhão = cancelar
         </div>
       </div>
     )
@@ -83,7 +83,7 @@ export default function GridOverlay({
           : zone === 'bottombar'
             ? 'INCLINE A CABEÇA PARA BAIXO PARA ROLAR'
           : level === 1
-            ? 'NÍVEL 2 · piscada = clicar · dupla piscada/chacoalhão = cancelar'
+            ? 'NÍVEL 2 · piscada = clicar · chacoalhão = cancelar'
             : 'NÍVEL 1 · mova a cabeça e pisque para ampliar'}
       </div>
     </div>

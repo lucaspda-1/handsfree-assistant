@@ -12,7 +12,7 @@ import GridOverlay from './components/GridOverlay'
 import NotepadPanel from './components/NotepadPanel'
 import StatusBar from './components/StatusBar'
 import TopBar from './components/TopBar'
-import VirtualKeyboard from './components/VirtualKeyboard'
+import VirtualKeyboard, { KeyboardPreview } from './components/VirtualKeyboard'
 
 const TAB_FIELDS = {
   browser: 'address-input',
@@ -22,9 +22,10 @@ const TAB_FIELDS = {
 const OPERATORS = { '×': '*', '÷': '/', '−': '-' }
 const CLICKABLE_SELECTOR =
   'button, a, input, textarea, [contenteditable="true"], [role="button"]'
-// O maior grupo do teclado virtual (números + espaço/apagar/confirmar) tem
-// 13 teclas — o limite precisa cobrir isso pra nenhuma ficar inalcançável.
-const MAX_ZOOM_TARGETS = 14
+// O maior grupo do teclado virtual (números + espaço/apagar/limpar/confirmar)
+// tem 14 teclas — o limite precisa cobrir isso (com folga) pra nenhuma ficar
+// inalcançável.
+const MAX_ZOOM_TARGETS = 16
 const TARGET_ACTIVE_CLASS = 'hf-target-active'
 
 function setNativeValue(field, value) {
@@ -50,11 +51,18 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [voiceError, setVoiceError] = useState('')
   const [zoomTargets, setZoomTargets] = useState([])
+  // Geometria do zoom visual (medida em pixels antes de ampliar): ver o
+  // useLayoutEffect que escaneia os alvos do nível 2.
+  const [zoomGeom, setZoomGeom] = useState(null)
   const [keyboardVisible, setKeyboardVisible] = useState(false)
+  // Tecla LIMPAR do teclado virtual: aguardando a pessoa confirmar.
+  const [clearPending, setClearPending] = useState(false)
 
   const scrollUpRef = useRef(null)
   const scrollDownRef = useRef(null)
   const contentRef = useRef(null)
+  const zoomWrapRef = useRef(null)
+  const zoomGeomRef = useRef(null)
   const scrollRef = useRef(null)
   const focusedFieldRef = useRef(null)
   const baseTextRef = useRef('')
@@ -67,6 +75,7 @@ export default function App() {
   const voiceRef = useRef(null)
   const zoomTargetsRef = useRef([])
   zoomTargetsRef.current = zoomTargets
+  zoomGeomRef.current = zoomGeom
 
   historyRef.current = history
 
@@ -297,17 +306,31 @@ export default function App() {
   )
 
   // Teclado virtual: cada tecla digita direto no campo que estava focado
-  // antes de abrir o teclado (mesmo alvo que a ditação por voz usa).
+  // antes de abrir o teclado (mesmo alvo que a ditação por voz usa). O
+  // painel continua montado (só escondido) enquanto o teclado está aberto,
+  // então o campo segue no DOM. Se nenhum campo válido estiver focado (ex.:
+  // trocou de aba), usa o campo principal da aba ativa.
   const handleKeyboardKey = useCallback(
     (key) => {
-      const field = focusedFieldRef.current
+      let field = focusedFieldRef.current
       if (!field || !document.contains(field)) {
-        showToast('Clique em um campo para digitar.')
-        return
+        field = document.getElementById(TAB_FIELDS[activeTab])
+        if (!field) {
+          showToast('Nenhum campo de texto disponível nesta aba.')
+          return
+        }
+        prepareDictation(field)
       }
 
       if (key === 'ENTER') {
         executeCommandRef.current('CONFIRM')
+        return
+      }
+
+      // LIMPAR não apaga direto: troca as teclas do grupo por uma pergunta
+      // de confirmação (ver clearTypedText / VirtualKeyboard).
+      if (key === 'CLEAR') {
+        setClearPending(true)
         return
       }
 
@@ -327,8 +350,45 @@ export default function App() {
       baseTextRef.current = next
       finalTextRef.current = ''
     },
-    [expression, handleCalcKey, showToast, updateExpression],
+    [activeTab, expression, handleCalcKey, prepareDictation, showToast, updateExpression],
   )
+
+  // Confirmação do LIMPAR: apaga todo o texto do campo de uma vez.
+  const clearTypedText = useCallback(() => {
+    setClearPending(false)
+    let field = focusedFieldRef.current
+    if (!field || !document.contains(field)) {
+      field = document.getElementById(TAB_FIELDS[activeTab])
+      if (field) prepareDictation(field)
+    }
+    if (!field) return
+    if (field.id === 'calc-input') {
+      updateExpression('')
+      setResult('0')
+    } else {
+      setNativeValue(field, '')
+      baseTextRef.current = ''
+      finalTextRef.current = ''
+    }
+    showToast('Texto apagado.')
+  }, [activeTab, prepareDictation, showToast, updateExpression])
+
+  // Fechar o teclado descarta uma confirmação pendente. (Sair do zoom não:
+  // o grupo continua mostrando "Apagar tudo?" e só apaga com um "Sim"
+  // explícito, então não há risco de apagar por engano.)
+  useEffect(() => {
+    if (!keyboardVisible) setClearPending(false)
+  }, [keyboardVisible])
+
+  // Prévia do que está sendo digitado, já que o painel fica escondido
+  // atrás do teclado.
+  const keyboardTarget = useMemo(() => {
+    // Só o final do texto: é onde a próxima tecla vai entrar.
+    const tail = (text) => (text.length > 160 ? `…${text.slice(-160)}` : text)
+    if (activeTab === 'notes') return { label: 'Bloco de notas', value: tail(notes) }
+    if (activeTab === 'calc') return { label: 'Calculadora', value: tail(expression) }
+    return { label: 'Endereço', value: tail(address) }
+  }, [activeTab, address, expression, notes])
 
   const voice = useVoice({
     onTranscript: handleTranscript,
@@ -361,28 +421,28 @@ export default function App() {
         const target = targets[bestIndex]?.el
         target?.focus?.()
         target?.click?.()
-        return
+        // Teclas do teclado virtual pedem pra continuar no mesmo zoom.
+        return Boolean(target?.closest?.('[data-keep-zoom]'))
       }
 
-      // Sem alvos detectados (ex.: zoom visual sem o scan de elementos,
-      // modo antigo): cai pro clique por coordenada, reprojetando o ponto
-      // pra posição visual real quando o quadrante está ampliado.
+      // Sem alvos detectados: cai pro clique por coordenada, reprojetando o
+      // ponto (medido antes do zoom) pra posição visual real quando o
+      // quadrante está ampliado.
       const rect = contentRef.current?.getBoundingClientRect()
       if (!rect) return
-      let fx = point.x
-      let fy = point.y
-      if (hands.level === 1 && hands.zoomRect) {
-        const { x: zx, y: zy, w: zw, h: zh } = hands.zoomRect
-        fx = (point.x - zx) / zw
-        fy = (point.y - zy) / zh
+      let x = rect.left + point.x * rect.width
+      let y = rect.top + point.y * rect.height
+      const geom = zoomGeomRef.current
+      if (geom) {
+        x = geom.cLeft + geom.sx * (x - geom.qLeft)
+        y = geom.cTop + geom.sy * (y - geom.qTop)
       }
-      const x = rect.left + fx * rect.width
-      const y = rect.top + fy * rect.height
       const element = document.elementFromPoint(x, y)
       const target = element?.closest(CLICKABLE_SELECTOR) ?? element
       if (!target) return
       target.focus?.()
       target.click?.()
+      return false
     },
     onCancel: () => showToast('Zoom cancelado.'),
     onScrollControl: (direction) => scrollPage(direction === 'up' ? -1 : 1),
@@ -393,14 +453,73 @@ export default function App() {
   // escaneia o quadrante escolhido em busca de elementos clicáveis reais e
   // deixa a pessoa selecionar olhando direto pra eles. Mostra só os 6 mais
   // próximos do centro do quadrante; se não achar nenhum, cancela o zoom.
+  //
+  // Tudo é medido aqui, ANTES de o zoom visual ser aplicado: o transform só
+  // passa a existir quando este efeito chama setZoomGeom (o React re-renderiza
+  // de forma síncrona, antes da pintura, então não há "piscada" na tela).
+  // Desligamos a transição CSS durante a medição para não ler uma posição
+  // intermediária caso um zoom-out anterior ainda esteja animando.
   useLayoutEffect(() => {
     if (hands.level !== 1 || !hands.zoomRect) {
       setZoomTargets([])
+      setZoomGeom(null)
       return
     }
     const content = contentRef.current
-    const contentBox = content?.getBoundingClientRect()
-    if (!content || !contentBox) return
+    const wrap = zoomWrapRef.current
+    if (!content || !wrap) return
+
+    const previousTransition = wrap.style.transition
+    wrap.style.transition = 'none'
+    const contentBox = content.getBoundingClientRect()
+    const wrapBox = wrap.getBoundingClientRect()
+
+    // Re-escaneamento com o zoom JÁ aplicado (o conteúdo do quadrante mudou
+    // sem sair do zoom, ex.: confirmação do LIMPAR no teclado). As posições
+    // medidas agora são as ampliadas; desfazemos a conta P' = C + s·(P − Q)
+    // pra voltar às coordenadas de antes do zoom, que é como os alvos e o
+    // ponteiro trabalham. A geometria do zoom em si não muda.
+    const currentGeom = zoomGeomRef.current
+    if (currentGeom) {
+      const { sx, sy, qLeft: gqLeft, qTop: gqTop, cLeft, cTop } = currentGeom
+      const toPre = (box) => ({
+        left: gqLeft + (box.left - cLeft) / sx,
+        top: gqTop + (box.top - cTop) / sy,
+        width: box.width / sx,
+        height: box.height / sy,
+      })
+      const rescanned = Array.from(content.querySelectorAll(CLICKABLE_SELECTOR))
+        .filter((el) => !el.disabled)
+        .map((el) => ({ el, visual: el.getBoundingClientRect() }))
+        .filter(({ visual }) => {
+          if (visual.width <= 0 || visual.height <= 0) return false
+          const cx = visual.left + visual.width / 2
+          const cy = visual.top + visual.height / 2
+          return (
+            cx >= contentBox.left &&
+            cx <= contentBox.right &&
+            cy >= contentBox.top &&
+            cy <= contentBox.bottom
+          )
+        })
+        .map(({ el, visual }) => {
+          const pre = toPre(visual)
+          return {
+            el,
+            preFracX: (pre.left + pre.width / 2 - contentBox.left) / contentBox.width,
+            preFracY: (pre.top + pre.height / 2 - contentBox.top) / contentBox.height,
+            preLeft: pre.left,
+            preTop: pre.top,
+            preWidth: pre.width,
+            preHeight: pre.height,
+          }
+        })
+        .slice(0, MAX_ZOOM_TARGETS)
+      void wrap.offsetWidth
+      wrap.style.transition = previousTransition
+      setZoomTargets(rescanned)
+      return
+    }
 
     const rect = hands.zoomRect
     const qLeft = contentBox.left + rect.x * contentBox.width
@@ -421,13 +540,6 @@ export default function App() {
       },
     )
 
-    if (!candidates.length) {
-      setZoomTargets([])
-      handsRef.current?.cancelZoom?.()
-      showToast('Nada clicável neste quadrante.')
-      return
-    }
-
     const ranked = candidates
       .map((el) => {
         const box = el.getBoundingClientRect()
@@ -437,6 +549,8 @@ export default function App() {
           el,
           preFracX: (cx - contentBox.left) / contentBox.width,
           preFracY: (cy - contentBox.top) / contentBox.height,
+          preLeft: box.left,
+          preTop: box.top,
           preWidth: box.width,
           preHeight: box.height,
           dist: Math.hypot(cx - qCenterX, cy - qCenterY),
@@ -445,37 +559,61 @@ export default function App() {
       .sort((a, b) => a.dist - b.dist)
       .slice(0, MAX_ZOOM_TARGETS)
 
+    // Força o navegador a aplicar o "transition: none" antes de devolvê-lo,
+    // e restaura para que a ampliação em si continue animada.
+    void wrap.offsetWidth
+    wrap.style.transition = previousTransition
+
+    if (!ranked.length) {
+      setZoomTargets([])
+      setZoomGeom(null)
+      handsRef.current?.cancelZoom?.()
+      showToast('Nada clicável neste quadrante.')
+      return
+    }
+
+    // Zoom em pixels, relativo à área VISÍVEL da área de trabalho (não à
+    // altura total do conteúdo, que pode ser bem maior em páginas longas, e
+    // já levando em conta a rolagem atual). Com transform-origin 0 0, um
+    // ponto P (coords da viewport, antes do zoom) vai para
+    // O + t + s·(P − O), onde O é a origem do wrap. Queremos que o canto do
+    // quadrante (Q) caia no canto da área visível (C):
+    //   t = C − O − s·(Q − O)
+    const sx = 1 / rect.w
+    const sy = 1 / rect.h
+    setZoomGeom({
+      sx,
+      sy,
+      qLeft,
+      qTop,
+      cLeft: contentBox.left,
+      cTop: contentBox.top,
+      tx: contentBox.left - wrapBox.left - sx * (qLeft - wrapBox.left),
+      ty: contentBox.top - wrapBox.top - sy * (qTop - wrapBox.top),
+    })
     setZoomTargets(ranked)
-  }, [hands.level, hands.zoomRect, showToast])
+    // clearPending troca o conteúdo do grupo do teclado (teclas ↔
+    // confirmação) sem sair do zoom: precisa re-escanear os alvos.
+  }, [hands.level, hands.zoomRect, clearPending, showToast])
 
   // Posições de exibição dos alvos: projeta cada elemento (medido antes do
   // zoom visual) pra onde ele realmente aparece na tela depois do CSS
-  // transform ampliar o quadrante escolhido.
+  // transform ampliar o quadrante escolhido: P' = C + s·(P − Q).
   const zoomTargetBoxes = useMemo(() => {
-    if (!zoomTargets.length || hands.level !== 1 || !hands.zoomRect) return []
-    const contentBox = contentRef.current?.getBoundingClientRect()
-    if (!contentBox) return []
-    const rect = hands.zoomRect
-    const scaleX = 1 / rect.w
-    const scaleY = 1 / rect.h
-    return zoomTargets.map((target) => {
-      const centerXRel = (target.preFracX - rect.x) * scaleX * contentBox.width
-      const centerYRel = (target.preFracY - rect.y) * scaleY * contentBox.height
-      const width = target.preWidth * scaleX
-      const height = target.preHeight * scaleY
-      return {
-        el: target.el,
-        preFracX: target.preFracX,
-        preFracY: target.preFracY,
-        box: {
-          left: contentBox.left + centerXRel - width / 2,
-          top: contentBox.top + centerYRel - height / 2,
-          width,
-          height,
-        },
-      }
-    })
-  }, [zoomTargets, hands.level, hands.zoomRect])
+    if (!zoomTargets.length || !zoomGeom) return []
+    const { sx, sy, qLeft, qTop, cLeft, cTop } = zoomGeom
+    return zoomTargets.map((target) => ({
+      el: target.el,
+      preFracX: target.preFracX,
+      preFracY: target.preFracY,
+      box: {
+        left: cLeft + sx * (target.preLeft - qLeft),
+        top: cTop + sy * (target.preTop - qTop),
+        width: target.preWidth * sx,
+        height: target.preHeight * sy,
+      },
+    }))
+  }, [zoomTargets, zoomGeom])
 
   // Alvo mais próximo de onde a cabeça está apontando agora, pra destacar
   // visualmente qual seria clicado se a pessoa piscar neste instante.
@@ -528,6 +666,26 @@ export default function App() {
     }
     document.addEventListener('focusin', onFocusIn)
     return () => document.removeEventListener('focusin', onFocusIn)
+  }, [prepareDictation])
+
+  // Abre o teclado virtual automaticamente quando a pessoa seleciona um
+  // campo de texto — por piscada (onActivate chama target.click()) ou mouse.
+  // Escuta "click" e não "focusin" de propósito: trocar de aba foca o campo
+  // via código (activateTab), e isso não deve abrir o teclado sozinho.
+  // A calculadora fica de fora: ela já tem os próprios botões numéricos.
+  useEffect(() => {
+    const onClick = (event) => {
+      const field = event.target?.closest?.('input, textarea, [contenteditable="true"]')
+      if (!field || field.id === 'calc-input') return
+      if (!contentRef.current?.contains(field)) return
+      if (field.tagName === 'INPUT' && !['text', 'search', 'url', 'email'].includes(field.type)) {
+        return
+      }
+      prepareDictation(field)
+      setKeyboardVisible(true)
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
   }, [prepareDictation])
 
   // No modo Handy o texto entra pelo app externo como digitação: interceptamos
@@ -662,25 +820,19 @@ export default function App() {
     voice.toggle,
   ])
 
-  // Zoom visual: amplia o conteúdo do quadrante escolhido pra preencher a
-  // área de trabalho, usando a mesma proporção da grade (3 colunas x 2
-  // linhas). transform-origin fica no canto 0,0 pra simplificar a conta:
-  // translate(-rect.x*escalaX*100%, -rect.y*escalaY*100%) empurra o
-  // quadrante escolhido pra posição 0,0 antes de ampliar, preenchendo todo
-  // o espaço antes ocupado pela tela inteira.
+  // Zoom visual: amplia o quadrante escolhido até preencher a área visível
+  // da área de trabalho. A conta (em pixels) é feita no efeito de scan
+  // acima; aqui só aplicamos.
   const zoomStyle = useMemo(() => {
-    if (hands.level !== 1 || !hands.zoomRect) {
+    if (hands.level !== 1 || !zoomGeom) {
       return { transform: 'none', transformOrigin: '0 0' }
     }
-    const scaleX = 1 / hands.zoomRect.w
-    const scaleY = 1 / hands.zoomRect.h
-    const translateX = -hands.zoomRect.x * scaleX * 100
-    const translateY = -hands.zoomRect.y * scaleY * 100
+    const { tx, ty, sx, sy } = zoomGeom
     return {
-      transform: `translate(${translateX}%, ${translateY}%) scale(${scaleX}, ${scaleY})`,
+      transform: `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`,
       transformOrigin: '0 0',
     }
-  }, [hands.level, hands.zoomRect])
+  }, [hands.level, zoomGeom])
 
   return (
     <div className="app">
@@ -695,6 +847,10 @@ export default function App() {
         panelVisible={panelVisible}
       />
 
+      {keyboardVisible && (
+        <KeyboardPreview label={keyboardTarget.label} value={keyboardTarget.value} />
+      )}
+
       <main
         className={`workspace ${hands.level === 1 ? 'workspace--zoomed' : ''}`}
         ref={(node) => {
@@ -702,17 +858,22 @@ export default function App() {
           scrollRef.current = node
         }}
       >
-        <div className="workspace__zoom-wrap" style={zoomStyle}>
-          {keyboardVisible ? (
+        <div className="workspace__zoom-wrap" ref={zoomWrapRef} style={zoomStyle}>
+          {keyboardVisible && (
             <VirtualKeyboard
               onKey={handleKeyboardKey}
               onClose={() => setKeyboardVisible(false)}
               showPreview={hands.level === 0}
               activeGroup={hands.level === 0 ? hands.selectedIndex : -1}
+              clearPending={clearPending}
+              onClearConfirm={clearTypedText}
+              onClearCancel={() => setClearPending(false)}
             />
-          ) : (
-            currentPanel
           )}
+          {/* O painel continua montado com o teclado aberto (só escondido):
+              o teclado digita no campo dele, que precisa seguir no DOM.
+              Elementos escondidos têm tamanho 0 e ficam fora do scan. */}
+          <div hidden={keyboardVisible}>{currentPanel}</div>
         </div>
       </main>
 

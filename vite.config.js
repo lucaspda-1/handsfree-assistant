@@ -25,7 +25,6 @@ export default defineConfig(({ mode }) => {
     HANDY_BRIDGE_URL: String(read('HANDY_BRIDGE_URL', 'http://127.0.0.1:8765/trigger')),
     DEFAULT_HOME_URL: String(read('DEFAULT_HOME_URL', 'https://www.wikipedia.org')),
     SPEECH_LANG: String(read('SPEECH_LANG', 'pt-BR')),
-    DOUBLE_BLINK_MS: number('DOUBLE_BLINK_MS', 900),
     TOPBAR_HEAD_PITCH: number('TOPBAR_HEAD_PITCH', 0.42),
     MEDIAPIPE_WASM_URL: String(
       read('MEDIAPIPE_WASM_URL', `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`),

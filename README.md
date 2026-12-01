@@ -42,8 +42,7 @@ FACE_LANDMARKER_MODEL_URL=/models/face_landmarker.task
 | Mover a cabeça (yaw/pitch) | Move o destaque entre os 6 quadrantes (3x2) |
 | Piscar e manter fechado por `BLINK_HOLD_DURATION_MS` | Amplia o quadrante em 6 subquadrantes (nível 2) |
 | Piscar novamente no subquadrante | Clica no elemento sob ele e volta à grade principal |
-| Chacoalhar a cabeça (duas inversões rápidas de yaw) | Cancela o zoom |
-| Duas piscadas completas em sequência rápida | Cancela o zoom (aguarde ~1 s após ampliar para clicar) |
+| Fazer "não" com a cabeça (direita-esquerda-direita, rápido; não importa a posição de partida) | Cancela o zoom (também: botão "Cancelar zoom" ou dizer "cancelar") |
 | Inclinar a cabeça para cima além do limite dos quadrantes | Rola o conteúdo para cima; volte ao centro para repetir |
 | Inclinar a cabeça para baixo além do limite dos quadrantes | Rola o conteúdo para baixo; volte ao centro para repetir |
 | Dizer “abrir navegador”, “bloco de notas” ou “calculadora” | Abre o módulo e foca o campo principal |
@@ -77,7 +76,6 @@ Todas as variáveis podem ser escritas com ou sem o prefixo `VITE_` (ex.: `VITE_
 | `BLINK_EAR_THRESHOLD` | `0.22` | Piso absoluto do EAR (fallback, só usado se o score de piscada não estiver disponível) |
 | `BLINK_EAR_DROP_RATIO` | `0.15` | Queda relativa do EAR (fallback) vs. média de olho aberto aprendida em tempo real |
 | `BLINK_HOLD_DURATION_MS` | `500` | Tempo de fechamento para confirmar |
-| `DOUBLE_BLINK_MS` | `900` | Janela para dupla piscada de cancelamento |
 | `TOPBAR_HEAD_PITCH` | `0.42` | Inclinação para cima que ativa a barra superior |
 | `VOICE_ENGINE` | `WEB_SPEECH` | `WEB_SPEECH` ou `HANDY_SHORTCUT` |
 | `HANDY_TRIGGER_HOTKEY` | `ctrl+alt+h` | Atalho do Handy |
