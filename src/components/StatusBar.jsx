@@ -10,6 +10,8 @@ export default function StatusBar({
   toast,
   onCancel,
   onTogglePanel,
+  onToggleKeyboard,
+  keyboardVisible,
 }) {
   const metrics = view.displayMetrics
   const cell = view.selectedIndex + 1
@@ -40,6 +42,9 @@ export default function StatusBar({
           Cancelar zoom
         </button>
       )}
+      <button className="link-button" onClick={onToggleKeyboard}>
+        {keyboardVisible ? 'Fechar teclado' : 'Teclado'}
+      </button>
       <button className="link-button" onClick={onTogglePanel}>
         Calibração
       </button>

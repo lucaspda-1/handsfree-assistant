@@ -12,6 +12,7 @@ import GridOverlay from './components/GridOverlay'
 import NotepadPanel from './components/NotepadPanel'
 import StatusBar from './components/StatusBar'
 import TopBar from './components/TopBar'
+import VirtualKeyboard from './components/VirtualKeyboard'
 
 const TAB_FIELDS = {
   browser: 'address-input',
@@ -47,6 +48,7 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [voiceError, setVoiceError] = useState('')
   const [zoomTargets, setZoomTargets] = useState([])
+  const [keyboardVisible, setKeyboardVisible] = useState(false)
 
   const scrollUpRef = useRef(null)
   const scrollDownRef = useRef(null)
@@ -290,6 +292,40 @@ export default function App() {
       setNativeValue(field, composed)
     },
     [expression, showToast, updateExpression],
+  )
+
+  // Teclado virtual: cada tecla digita direto no campo que estava focado
+  // antes de abrir o teclado (mesmo alvo que a ditação por voz usa).
+  const handleKeyboardKey = useCallback(
+    (key) => {
+      const field = focusedFieldRef.current
+      if (!field || !document.contains(field)) {
+        showToast('Clique em um campo para digitar.')
+        return
+      }
+
+      if (key === 'ENTER') {
+        executeCommandRef.current('CONFIRM')
+        return
+      }
+
+      if (field.id === 'calc-input') {
+        if (key === 'BACKSPACE') {
+          updateExpression(expression.slice(0, -1))
+        } else if (key !== ' ') {
+          handleCalcKey(key)
+        }
+        return
+      }
+
+      const char = key === 'BACKSPACE' ? '' : key
+      const next =
+        key === 'BACKSPACE' ? (field.value ?? '').slice(0, -1) : `${field.value ?? ''}${char}`
+      setNativeValue(field, next)
+      baseTextRef.current = next
+      finalTextRef.current = ''
+    },
+    [expression, handleCalcKey, showToast, updateExpression],
   )
 
   const voice = useVoice({
@@ -665,7 +701,14 @@ export default function App() {
         }}
       >
         <div className="workspace__zoom-wrap" style={zoomStyle}>
-          {currentPanel}
+          {keyboardVisible ? (
+            <VirtualKeyboard
+              onKey={handleKeyboardKey}
+              onClose={() => setKeyboardVisible(false)}
+            />
+          ) : (
+            currentPanel
+          )}
         </div>
       </main>
 
@@ -692,6 +735,8 @@ export default function App() {
         toast={toast}
         onCancel={hands.cancelZoom}
         onTogglePanel={() => setPanelVisible((value) => !value)}
+        onToggleKeyboard={() => setKeyboardVisible((value) => !value)}
+        keyboardVisible={keyboardVisible}
       />
 
       <GridOverlay

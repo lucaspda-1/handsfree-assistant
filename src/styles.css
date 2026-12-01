@@ -310,6 +310,46 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .calc-key--equals { background: rgba(56, 189, 248, .24); border-color: var(--accent); }
 .calc-key--utility { color: var(--danger); font-size: 18px; }
 
+/* ---------- Teclado virtual ---------- */
+.keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+}
+.keyboard__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.keyboard__key {
+  min-width: 56px;
+  min-height: 56px;
+  flex: 1 1 56px;
+  max-width: 90px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel-light);
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.keyboard__key:hover { border-color: var(--accent); }
+.keyboard__row--wide { margin-top: 6px; }
+.keyboard__key--wide {
+  flex: 1 1 160px;
+  max-width: 260px;
+  font-size: 16px;
+  text-transform: none;
+  background: rgba(56, 189, 248, .14);
+  border-color: var(--accent);
+}
+
 /* ---------- Grade sobre a interface ---------- */
 .grid-overlay {
   position: fixed;
